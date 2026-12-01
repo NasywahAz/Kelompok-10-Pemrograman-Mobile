@@ -4,6 +4,7 @@ const { PORT } = require('./config/config');
 const { initStorage } = require('./services/storageService');
 const authRoutes = require('./routes/authRoutes');
 const productRoutes = require('./routes/productRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 
 // Pastikan direktori dan file data awal tersedia
 initStorage();
@@ -25,6 +26,7 @@ app.get('/', (req, res) => {
 // Daftarkan rute modular
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Jalankan server
 const server = app.listen(PORT, '0.0.0.0', () => {
@@ -33,6 +35,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Endpoint Register: http://localhost:${PORT}/api/auth/register`);
   console.log(`Endpoint Login: http://localhost:${PORT}/api/auth/login`);
   console.log(`Endpoint Logout: http://localhost:${PORT}/api/auth/logout (Protected with JWT)`);
+  console.log(`Endpoint Notifications: http://localhost:${PORT}/api/notifications/register-token (Protected with JWT)`);
 });
 
 server.on('error', (err) => {

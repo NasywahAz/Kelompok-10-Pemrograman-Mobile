@@ -13,14 +13,23 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { useAuth } from '../context/AuthContext';
 import { getApiBaseUrl } from '../constants/api';
 import { COLORS } from '../constants/colors';
 
 export default function RegisterScreen() {
+  const { isAuthenticated, isHydrated } = useAuth();
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
+
+  // Jika pengguna sudah terautentikasi di global state, arahkan ke beranda
+  React.useEffect(() => {
+    if (isHydrated && isAuthenticated) {
+      router.replace('/');
+    }
+  }, [isHydrated, isAuthenticated]);
 
   const handleRegister = async () => {
     const trimmedName = name.trim();

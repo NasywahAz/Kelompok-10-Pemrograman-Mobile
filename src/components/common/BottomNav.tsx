@@ -1,13 +1,12 @@
-import React from 'react';
+import { router } from 'expo-router';
 import {
-  View,
+  Alert,
+  Platform,
+  StyleSheet,
   Text,
   TouchableOpacity,
-  StyleSheet,
-  Platform,
-  Alert,
+  View,
 } from 'react-native';
-import { router } from 'expo-router';
 import { COLORS } from '../../constants/colors';
 
 export type BottomNavTab = 'Home' | 'Kategori' | 'Jual' | 'Chat' | 'Profil';

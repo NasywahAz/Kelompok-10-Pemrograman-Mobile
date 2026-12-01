@@ -1,6 +1,6 @@
 import NetInfo from "@react-native-community/netinfo";
 import { Redirect, router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -19,10 +19,11 @@ import { CategorySection } from "../components/home/CategorySection";
 import { HomeTopBar } from "../components/home/HomeTopBar";
 import { ProductCard } from "../components/home/ProductCard";
 import { COLORS } from "../constants/colors";
+import { useAuth } from "../context/AuthContext";
 import { Product, RawProductPayload } from "../types/product";
 import { fetchPrelovedProducts } from "../utils/api";
-import { deleteAuthSession, getAuthSession } from "../utils/authStorage";
 import { formatRupiah } from "../utils/format";
+import { usePushNotifications } from "../hooks/usePushNotifications";
 
 // Re-export untuk kompatibilitas
 export type { Product, RawProductPayload };
@@ -30,11 +31,20 @@ export type { Product, RawProductPayload };
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 // REST API Endpoint: GET /api/products (via src/utils/api.ts)
-
-type AuthStatus = "checking" | "unauthenticated" | "authenticated";
+const FOREGROUND_REFRESH_COOLDOWN_MS = 3000;
 
 export default function HomeScreen() {
-  const [authStatus, setAuthStatus] = useState<AuthStatus>("checking");
+  const {
+    token,
+    isAuthenticated,
+    isHydrated,
+    foregroundTick,
+    signOut,
+    refreshSession,
+  } = useAuth();
+
+  // Inisialisasi registrasi push notification jika sesi login terdeteksi
+  usePushNotifications();
   const { width: windowWidth } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState(
     windowWidth || SCREEN_WIDTH,
@@ -51,14 +61,18 @@ export default function HomeScreen() {
   const [isOffline, setIsOffline] = useState<boolean>(false);
   const wasOfflineRef = useRef<boolean>(false);
   const isFetchingRef = useRef<boolean>(false);
-  const authStatusRef = useRef<AuthStatus>(authStatus);
+  const isAuthenticatedRef = useRef<boolean>(isAuthenticated);
+  const tokenRef = useRef<string | null>(token);
+  const hasInitialLoadedRef = useRef<boolean>(false);
+  const lastFetchTimeRef = useRef<number>(0);
 
   useEffect(() => {
-    authStatusRef.current = authStatus;
-  }, [authStatus]);
+    isAuthenticatedRef.current = isAuthenticated;
+    tokenRef.current = token;
+  }, [isAuthenticated, token]);
 
   // Week 4 Task 2, Week 5 (JWT), Week 6 Task 01 (API Error) & Task 03 (Offline)
-  const loadPrelovedProducts = async (passedToken?: unknown) => {
+  const loadPrelovedProducts = useCallback(async (passedToken?: unknown) => {
     // Cegah pemanggilan request ganda jika sedang dalam proses pemanggilan API
     if (isFetchingRef.current) {
       return;
@@ -69,36 +83,32 @@ export default function HomeScreen() {
       setIsLoading(true);
       setErrorMessage(null);
 
-      // Pastikan token tersedia dari argumen atau dari session storage
-      let token = typeof passedToken === "string" ? passedToken : undefined;
-      if (!token) {
-        const session = await getAuthSession();
-        if (
-          !session ||
-          !session.isLoggedIn ||
-          !session.token ||
-          !session.token.trim()
-        ) {
-          await deleteAuthSession();
-          setAuthStatus("unauthenticated");
-          router.replace("/login");
+      // Pastikan token tersedia dari argumen, global state, atau refreshSession
+      let activeToken =
+        typeof passedToken === "string" && passedToken.trim()
+          ? passedToken
+          : tokenRef.current;
+
+      if (!activeToken) {
+        const refreshed = await refreshSession();
+        if (!refreshed?.token?.trim()) {
+          await signOut();
           return;
         }
-        token = session.token;
+        activeToken = refreshed.token;
       }
 
       // Ambil data produk melalui API utility
-      const result = await fetchPrelovedProducts(token);
+      const result = await fetchPrelovedProducts(activeToken);
 
       // Jika token ditolak oleh server (401: kedaluwarsa, tidak valid, atau telah dicabut)
       if (result.isUnauthorized) {
-        await deleteAuthSession();
-        setAuthStatus("unauthenticated");
-        router.replace("/login");
+        await signOut();
         return;
       }
 
       // Jika request gagal (network error, status non-2xx, parse JSON error)
+      // Jangan hapus sesi valid ketika jaringan sedang offline / bermasalah
       if (!result.success || !result.data) {
         setErrorMessage(
           result.errorMessage || "Gagal memuat produk dari server.",
@@ -108,6 +118,7 @@ export default function HomeScreen() {
 
       // Simpan hasil data produk ke state untuk ditampilkan ke UI
       setProducts(result.data);
+      lastFetchTimeRef.current = Date.now();
     } catch (error) {
       console.error(
         "Terjadi kesalahan tak terduga saat memproses produk:",
@@ -118,52 +129,43 @@ export default function HomeScreen() {
       setIsLoading(false);
       isFetchingRef.current = false;
     }
-  };
+  }, [refreshSession, signOut]);
 
-  // Authentication Route Guard: Mengecek session authentication saat aplikasi dibuka
+  // Muat produk setelah AuthContext selesai melakukan hydration & user terautentikasi
   useEffect(() => {
-    let isMounted = true;
+    if (!isHydrated) {
+      return;
+    }
 
-    const checkAuthSession = async () => {
-      try {
-        const session = await getAuthSession();
-        // Sesi harus aktif dan memiliki token JWT
-        if (
-          session &&
-          session.isLoggedIn === true &&
-          session.token &&
-          session.token.trim()
-        ) {
-          if (isMounted) {
-            setAuthStatus("authenticated");
-            // Hanya muat data produk setelah user terverifikasi login dan memiliki token
-            loadPrelovedProducts(session.token);
-          }
-          return;
-        }
-
-        // Jika session tidak ada, kosong, tidak valid, atau tidak memiliki token
-        if (isMounted) {
-          await deleteAuthSession();
-          setAuthStatus("unauthenticated");
-          router.replace("/login");
-        }
-      } catch (error) {
-        console.error("Gagal membaca session di Home:", error);
-        if (isMounted) {
-          await deleteAuthSession();
-          setAuthStatus("unauthenticated");
-          router.replace("/login");
-        }
+    if (isAuthenticated && token) {
+      if (!hasInitialLoadedRef.current) {
+        hasInitialLoadedRef.current = true;
+        loadPrelovedProducts(token);
       }
-    };
+    } else {
+      hasInitialLoadedRef.current = false;
+    }
+  }, [isHydrated, isAuthenticated, token, loadPrelovedProducts]);
 
-    checkAuthSession();
+  // Week 12 (App Lifecycle): Segarkan produk saat aplikasi kembali ke foreground
+  useEffect(() => {
+    if (foregroundTick === 0) {
+      return;
+    }
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    if (
+      isHydrated &&
+      isAuthenticatedRef.current &&
+      tokenRef.current &&
+      !isOffline &&
+      !isFetchingRef.current
+    ) {
+      const elapsed = Date.now() - lastFetchTimeRef.current;
+      if (elapsed >= FOREGROUND_REFRESH_COOLDOWN_MS) {
+        loadPrelovedProducts(tokenRef.current);
+      }
+    }
+  }, [foregroundTick, isHydrated, isOffline, loadPrelovedProducts]);
 
   // Week 6 Task 03: Deteksi perubahan koneksi secara real-time & auto-recovery saat koneksi pulih
   useEffect(() => {
@@ -179,10 +181,11 @@ export default function HomeScreen() {
           wasOfflineRef.current = false;
           // Panggil loadPrelovedProducts hanya jika user terverifikasi dan tidak sedang fetching
           if (
-            authStatusRef.current === "authenticated" &&
+            isAuthenticatedRef.current &&
+            tokenRef.current &&
             !isFetchingRef.current
           ) {
-            loadPrelovedProducts();
+            loadPrelovedProducts(tokenRef.current);
           }
         }
       }
@@ -191,11 +194,11 @@ export default function HomeScreen() {
     return () => {
       unsubscribe();
     };
-  }, []);
+  }, [loadPrelovedProducts]);
 
-  // Tampilkan loading screen di tengah layar saat memeriksa session
+  // Tampilkan loading screen di tengah layar saat memeriksa session (hydration)
   // agar pengguna tidak langsung melihat Home terlebih dahulu sebelum login
-  if (authStatus === "checking") {
+  if (!isHydrated) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={COLORS.primaryGreen} />
@@ -203,8 +206,8 @@ export default function HomeScreen() {
     );
   }
 
-  // Jika unauthenticated, arahkan ke /login dan jangan render Home
-  if (authStatus === "unauthenticated") {
+  // Jika belum terautentikasi, arahkan ke /login dan jangan render Home
+  if (!isAuthenticated) {
     return <Redirect href="/login" />;
   }
 

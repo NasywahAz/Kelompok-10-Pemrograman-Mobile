@@ -18,8 +18,9 @@ import {
   AuthSession,
   deleteAuthSession,
   getAuthSession,
-  saveAuthSession,
 } from '../utils/authStorage';
+import { useAuth } from '../context/AuthContext';
+import { registerDeviceWithBackend } from '../utils/notification';
 import { getApiBaseUrl } from '../constants/api';
 import { COLORS } from '../constants/colors';
 
@@ -28,33 +29,36 @@ export { AUTH_SESSION_KEY, deleteAuthSession };
 export type { AuthSession };
 
 export default function LoginScreen() {
+  const { isAuthenticated, isHydrated, signIn } = useAuth();
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  // Membaca session authentication dari storage untuk mendeteksi status sesi
+  // Sinkronisasi dengan global auth state dan isi ulang email terakhir jika ada
   useEffect(() => {
-    const checkExistingSession = async () => {
+    if (!isHydrated) {
+      return;
+    }
+
+    if (isAuthenticated) {
+      router.replace('/');
+      return;
+    }
+
+    const prefillLastEmail = async () => {
       try {
         const session = await getAuthSession();
-        if (session) {
-          if (session.isLoggedIn === true) {
-            // Jika sudah memiliki session aktif, langsung arahkan ke Home
-            router.replace('/');
-            return;
-          }
-          if (session.email) {
-            setEmail(session.email);
-          }
+        if (session?.email) {
+          setEmail((prev) => prev || session.email);
         }
       } catch (error) {
         console.error('Gagal membaca sesi authentication dari storage:', error);
       }
     };
 
-    checkExistingSession();
-  }, []);
+    prefillLastEmail();
+  }, [isHydrated, isAuthenticated]);
 
   const handleLogin = async () => {
     const trimmedEmail = email.trim();
@@ -115,9 +119,16 @@ export default function LoginScreen() {
           throw new Error('Format respons autentikasi tidak valid dari server.');
         }
 
-        // Simpan sesi autentikasi dengan urutan argumen: saveAuthSession(user.email, user.name, token)
+        // Simpan sesi autentikasi ke storage persisten dan perbarui global state
         // Password TIDAK disimpan ke session
-        await saveAuthSession(user.email, user.name, token);
+        await signIn({ email: user.email, name: user.name, token });
+
+        // Daftarkan perangkat untuk push notification setelah login berhasil (di latar belakang tanpa mengganggu alur UI)
+        if (Platform.OS !== 'web') {
+          registerDeviceWithBackend(token).catch((err) => {
+            console.warn('[Login] Pendaftaran token perangkat dilewati:', err);
+          });
+        }
 
         if (Platform.OS === 'web') {
           if (typeof window !== 'undefined' && window.alert) {

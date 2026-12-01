@@ -1,6 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
-import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { Redirect } from "expo-router";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -19,8 +19,8 @@ import { BottomNav } from "../components/common/BottomNav";
 import { LocationMap } from "../components/location/LocationMap";
 import { CATEGORIES } from "../constants/categories";
 import { COLORS } from "../constants/colors";
+import { useAuth } from "../context/AuthContext";
 import type { ProductLocation } from "../types/location";
-import { getAuthSession } from "../utils/authStorage";
 import { formatRupiah } from "../utils/format";
 import { getCurrentProductLocation } from "../utils/location";
 
@@ -32,8 +32,8 @@ const CONDITIONS = [
 ];
 
 export default function JualScreen() {
-  // Autentikasi state
-  const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
+  // Autentikasi dari global state
+  const { isAuthenticated, isHydrated } = useAuth();
 
   // Form states
   const [imageUri, setImageUri] = useState<string | null>(null);
@@ -50,38 +50,6 @@ export default function JualScreen() {
   // UI / Interaction states
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [isPickingImage, setIsPickingImage] = useState<boolean>(false);
-
-  // Pastikan user sudah login sebelum mengakses menu Jual
-  useEffect(() => {
-    let isMounted = true;
-
-    const verifySession = async () => {
-      try {
-        const session = await getAuthSession();
-        if (!session || !session.isLoggedIn) {
-          if (isMounted) {
-            router.replace("/login");
-          }
-          return;
-        }
-      } catch (error) {
-        console.error("[Jual] Gagal memeriksa sesi autentikasi:", error);
-        if (isMounted) {
-          router.replace("/login");
-        }
-      } finally {
-        if (isMounted) {
-          setIsCheckingAuth(false);
-        }
-      }
-    };
-
-    verifySession();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   // Week 10 Task 01 & 03: GPS foreground dan reverse geocoding
   const handleGetCurrentLocation = async () => {
@@ -257,12 +225,16 @@ export default function JualScreen() {
     );
   };
 
-  if (isCheckingAuth) {
+  if (!isHydrated) {
     return (
       <SafeAreaView style={styles.centerContainer}>
         <ActivityIndicator size="large" color={COLORS.primaryGreen} />
       </SafeAreaView>
     );
+  }
+
+  if (!isAuthenticated) {
+    return <Redirect href="/login" />;
   }
 
   const numericPrice = parseInt(price.replace(/[^0-9]/g, ""), 10);

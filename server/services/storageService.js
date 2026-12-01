@@ -1,20 +1,35 @@
-const fs = require('fs');
+const fs = require("fs");
 const {
   DATA_DIR,
   USERS_FILE_PATH,
   REVOKED_TOKENS_FILE_PATH,
-} = require('../config/config');
+  PUSH_TOKENS_FILE_PATH,
+} = require("../config/config");
 
-// Memastikan direktori dan file data pengguna & token dicabut tersedia tanpa menimpa data yang sudah ada
+// Memastikan direktori dan semua file data tersedia
 function initStorage() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
+
   if (!fs.existsSync(USERS_FILE_PATH)) {
-    fs.writeFileSync(USERS_FILE_PATH, JSON.stringify([], null, 2), 'utf8');
+    fs.writeFileSync(USERS_FILE_PATH, JSON.stringify([], null, 2), "utf8");
   }
+
   if (!fs.existsSync(REVOKED_TOKENS_FILE_PATH)) {
-    fs.writeFileSync(REVOKED_TOKENS_FILE_PATH, JSON.stringify([], null, 2), 'utf8');
+    fs.writeFileSync(
+      REVOKED_TOKENS_FILE_PATH,
+      JSON.stringify([], null, 2),
+      "utf8",
+    );
+  }
+
+  if (!fs.existsSync(PUSH_TOKENS_FILE_PATH)) {
+    fs.writeFileSync(
+      PUSH_TOKENS_FILE_PATH,
+      JSON.stringify([], null, 2),
+      "utf8",
+    );
   }
 }
 
@@ -23,72 +38,153 @@ function initUsersStorage() {
   initStorage();
 }
 
-// Helper untuk membaca daftar pengguna dari users.json
+// Membaca daftar pengguna
 function readUsers() {
   initStorage();
+
   try {
-    const rawData = fs.readFileSync(USERS_FILE_PATH, 'utf8');
+    const rawData = fs.readFileSync(USERS_FILE_PATH, "utf8");
     return JSON.parse(rawData);
   } catch (error) {
-    console.error('[Storage Error] Gagal membaca users.json:', error);
+    console.error("[Storage Error] Gagal membaca users.json:", error);
     return [];
   }
 }
 
-// Helper untuk menyimpan daftar pengguna ke users.json
+// Menyimpan daftar pengguna
 function writeUsers(users) {
   initStorage();
+
   try {
-    fs.writeFileSync(USERS_FILE_PATH, JSON.stringify(users, null, 2), 'utf8');
+    fs.writeFileSync(USERS_FILE_PATH, JSON.stringify(users, null, 2), "utf8");
   } catch (error) {
-    console.error('[Storage Error] Gagal menulis ke users.json:', error);
+    console.error("[Storage Error] Gagal menulis users.json:", error);
     throw error;
   }
 }
 
-// Helper untuk membaca daftar token yang telah dicabut dari revoked_tokens.json
+// Membaca daftar token yang telah dicabut
 function readRevokedTokens() {
   initStorage();
+
   try {
-    const rawData = fs.readFileSync(REVOKED_TOKENS_FILE_PATH, 'utf8');
+    const rawData = fs.readFileSync(REVOKED_TOKENS_FILE_PATH, "utf8");
+
     return JSON.parse(rawData);
   } catch (error) {
-    console.error('[Storage Error] Gagal membaca revoked_tokens.json:', error);
+    console.error("[Storage Error] Gagal membaca revoked_tokens.json:", error);
+
     return [];
   }
 }
 
-// Helper untuk menyimpan daftar token yang telah dicabut ke revoked_tokens.json
+// Menyimpan daftar token yang telah dicabut
 function writeRevokedTokens(tokens) {
   initStorage();
+
   try {
-    fs.writeFileSync(REVOKED_TOKENS_FILE_PATH, JSON.stringify(tokens, null, 2), 'utf8');
+    fs.writeFileSync(
+      REVOKED_TOKENS_FILE_PATH,
+      JSON.stringify(tokens, null, 2),
+      "utf8",
+    );
   } catch (error) {
-    console.error('[Storage Error] Gagal menulis ke revoked_tokens.json:', error);
+    console.error("[Storage Error] Gagal menulis revoked_tokens.json:", error);
+
     throw error;
   }
 }
 
-// Helper untuk memeriksa apakah token sudah dicabut (revoked / blacklist)
+// Memeriksa apakah token sudah dicabut
 function isTokenRevoked(token) {
   const revokedList = readRevokedTokens();
-  return revokedList.some((item) => (typeof item === 'string' ? item === token : item.token === token));
+
+  return revokedList.some((item) =>
+    typeof item === "string" ? item === token : item.token === token,
+  );
 }
 
-// Helper untuk mencabut token (menyimpannya ke revoked_tokens.json)
+// Mencabut token pengguna
 function revokeToken(token, user) {
   const revokedList = readRevokedTokens();
-  const alreadyRevoked = revokedList.some((item) => (typeof item === 'string' ? item === token : item.token === token));
+
+  const alreadyRevoked = revokedList.some((item) =>
+    typeof item === "string" ? item === token : item.token === token,
+  );
+
   if (!alreadyRevoked) {
     revokedList.push({
       token,
       userId: user ? user.id : null,
       email: user ? user.email : null,
-      expiresAt: user && user.exp ? new Date(user.exp * 1000).toISOString() : null,
+      expiresAt:
+        user && user.exp ? new Date(user.exp * 1000).toISOString() : null,
       revokedAt: new Date().toISOString(),
     });
+
     writeRevokedTokens(revokedList);
   }
+}
+
+// Membaca daftar Expo Push Token
+function readPushTokens() {
+  initStorage();
+
+  try {
+    const rawData = fs.readFileSync(PUSH_TOKENS_FILE_PATH, "utf8");
+
+    return JSON.parse(rawData);
+  } catch (error) {
+    console.error("[Storage Error] Gagal membaca push_tokens.json:", error);
+
+    return [];
+  }
+}
+
+// Menyimpan daftar Expo Push Token
+function writePushTokens(tokens) {
+  initStorage();
+
+  try {
+    fs.writeFileSync(
+      PUSH_TOKENS_FILE_PATH,
+      JSON.stringify(tokens, null, 2),
+      "utf8",
+    );
+  } catch (error) {
+    console.error("[Storage Error] Gagal menulis push_tokens.json:", error);
+
+    throw error;
+  }
+}
+
+// Mendaftarkan Expo Push Token milik pengguna
+function registerPushToken(userId, token) {
+  const tokens = readPushTokens();
+
+  let tokenRecord = tokens.find((item) => item.token === token);
+
+  if (tokenRecord) {
+    tokenRecord.userId = userId;
+    tokenRecord.updatedAt = new Date().toISOString();
+  } else {
+    tokenRecord = {
+      userId,
+      token,
+      createdAt: new Date().toISOString(),
+    };
+    tokens.push(tokenRecord);
+  }
+
+  writePushTokens(tokens);
+  return tokenRecord;
+}
+
+// Mengambil semua Expo Push Token milik pengguna tertentu
+function getPushTokensByUser(userId) {
+  return readPushTokens().filter(
+    (item) => String(item.userId) === String(userId),
+  );
 }
 
 module.exports = {
@@ -100,4 +196,8 @@ module.exports = {
   writeRevokedTokens,
   isTokenRevoked,
   revokeToken,
+  readPushTokens,
+  writePushTokens,
+  registerPushToken,
+  getPushTokensByUser,
 };

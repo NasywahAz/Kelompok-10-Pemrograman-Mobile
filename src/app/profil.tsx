@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   StyleSheet,
   ScrollView,
@@ -7,14 +7,9 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
-import {
-  getAuthSession,
-  getAuthToken,
-  deleteAuthSession,
-  getRegisteredUser,
-  AuthSession,
-} from '../utils/authStorage';
+import { Redirect, router } from 'expo-router';
+import { getAuthToken } from '../utils/authStorage';
+import { useAuth } from '../context/AuthContext';
 import { getApiBaseUrl } from '../constants/api';
 import { COLORS } from '../constants/colors';
 import { BottomNav } from '../components/common/BottomNav';
@@ -25,74 +20,14 @@ import { ProfileLogoutButton } from '../components/profile/ProfileLogoutButton';
 
 
 export default function ProfilScreen() {
-  const [session, setSession] = useState<AuthSession | null>(null);
-  const [userName, setUserName] = useState<string>('');
-  const [userEmail, setUserEmail] = useState<string>('');
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const {
+    user,
+    token: contextToken,
+    isAuthenticated,
+    isHydrated,
+    signOut,
+  } = useAuth();
   const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
-
-  // Membaca sesi authentication saat halaman dibuka
-  useEffect(() => {
-    let isMounted = true;
-
-    const loadUserData = async () => {
-      try {
-        const currentSession = await getAuthSession();
-
-        if (!currentSession || !currentSession.isLoggedIn) {
-          // Jika belum ada sesi login yang valid, arahkan ke login
-          if (isMounted) {
-            router.replace('/login');
-          }
-          return;
-        }
-
-        if (isMounted) {
-          setSession(currentSession);
-          setUserEmail(currentSession.email);
-
-          // Resolusi nama pengguna secara dinamis dari data akun
-          let resolvedName = currentSession.name;
-
-          if (!resolvedName) {
-            // Jika name belum tersimpan di session, periksa akun terdaftar
-            const registeredUser = await getRegisteredUser();
-            if (
-              registeredUser &&
-              registeredUser.email &&
-              registeredUser.email.toLowerCase() === currentSession.email.toLowerCase() &&
-              registeredUser.name
-            ) {
-              resolvedName = registeredUser.name;
-            } else if (currentSession.email.toLowerCase() === 'test@preloved.com') {
-              resolvedName = 'Pengguna Preloved';
-            } else {
-              // Fallback dinamis: kapitalisasi awalan email
-              const emailPrefix = currentSession.email.split('@')[0] || 'Pengguna';
-              resolvedName = emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1);
-            }
-          }
-
-          setUserName(resolvedName);
-        }
-      } catch (error) {
-        console.error('Gagal memuat profil pengguna:', error);
-        if (isMounted) {
-          router.replace('/login');
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    loadUserData();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   // Handler eksekusi logout setelah konfirmasi
   const handleConfirmLogout = async () => {
@@ -103,13 +38,13 @@ export default function ProfilScreen() {
     try {
       setIsLoggingOut(true);
 
-      // 1. Ambil JWT token menggunakan helper yang tersedia
-      const token = await getAuthToken();
+      // 1. Ambil JWT token dari global state atau fallback storage
+      const token = contextToken || (await getAuthToken());
 
-      // 2. Jika token tidak tersedia, hapus sesi lokal dan arahkan pengguna ke login
+      // 2. Jika token tidak tersedia, hapus sesi lokal & global state lalu arahkan ke login
       // tanpa mengirim request logout yang tidak memiliki autentikasi
       if (!token || !token.trim()) {
-        await deleteAuthSession();
+        await signOut();
         router.replace('/login');
         return;
       }
@@ -132,7 +67,7 @@ export default function ProfilScreen() {
           'Tidak dapat terhubung ke server untuk mencabut token. Sesi pada perangkat ini telah dibersihkan demi keamanan.';
 
         try {
-          await deleteAuthSession();
+          await signOut();
         } catch (storageError) {
           console.error('Gagal menghapus sesi lokal:', storageError);
         }
@@ -160,7 +95,7 @@ export default function ProfilScreen() {
       // Status 200: Logout berhasil, token dicabut di backend
       // Status 401: Token sudah tidak valid atau telah dicabut sebelumnya
       if (response && (response.status === 200 || response.status === 401)) {
-        await deleteAuthSession();
+        await signOut();
         router.replace('/login');
         return;
       }
@@ -170,7 +105,7 @@ export default function ProfilScreen() {
         'Terjadi kendala pada server saat memproses logout. Sesi pada perangkat ini telah dibersihkan demi keamanan.';
 
       try {
-        await deleteAuthSession();
+        await signOut();
       } catch (storageError) {
         console.error('Gagal menghapus sesi lokal:', storageError);
       }
@@ -194,7 +129,7 @@ export default function ProfilScreen() {
     } catch (error) {
       console.error('Gagal melakukan logout:', error);
       try {
-        await deleteAuthSession();
+        await signOut();
       } catch (storageError) {
         console.error('Gagal menghapus sesi lokal:', storageError);
       }
@@ -245,8 +180,8 @@ export default function ProfilScreen() {
     Alert.alert('Pengaturan', `Fitur ${settingTitle} akan tersedia pada tahap berikutnya.`);
   };
 
-  // Tampilkan loading screen saat memeriksa sesi
-  if (isLoading) {
+  // Tampilkan loading screen saat memeriksa sesi (hydration)
+  if (!isHydrated) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={COLORS.primaryGreen} />
@@ -254,10 +189,13 @@ export default function ProfilScreen() {
     );
   }
 
-  // Jika sesi tidak valid
-  if (!session) {
-    return null;
+  // Jika tidak terautentikasi di global state, arahkan ke /login
+  if (!isAuthenticated || !user) {
+    return <Redirect href="/login" />;
   }
+
+  const userName = user.name;
+  const userEmail = user.email;
 
   // Inisial untuk avatar profil
   const avatarInitial = (userName.trim().charAt(0) || userEmail.trim().charAt(0) || 'U').toUpperCase();
