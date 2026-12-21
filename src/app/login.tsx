@@ -14,7 +14,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-import { registerDeviceWithBackend } from '../services/notifications/notificationHandler';
+import {
+  isExpoGoAndroid,
+  registerDeviceWithBackend,
+} from '../services/notifications/notificationHandler';
 import { supabase } from '../services/supabase/supabaseClient';
 import { COLORS } from '../constants/colors';
 
@@ -114,7 +117,11 @@ export default function LoginScreen() {
       await signIn(data.session);
 
       // Daftarkan perangkat untuk push notification setelah login berhasil (di latar belakang tanpa mengganggu alur UI)
-      if (Platform.OS !== 'web' && data.session.access_token) {
+      if (
+        Platform.OS !== 'web' &&
+        !isExpoGoAndroid() &&
+        data.session.access_token
+      ) {
         registerDeviceWithBackend(data.session.access_token).catch((err) => {
           console.warn('[Login] Pendaftaran token perangkat dilewati:', err);
         });

@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getAuthSession } from '../../../services/storage/secureStorage';
 import {
+  isExpoGoAndroid,
   registerForPushNotificationsAsync,
   sendPushTokenToBackend,
   RegisterPushTokenResult,
@@ -41,6 +42,14 @@ export function usePushNotifications(): UsePushNotificationsResult {
         return {
           success: false,
           message: 'Push notification tidak didukung pada platform web.',
+          isPlatformSupported: false,
+        };
+      }
+
+      if (isExpoGoAndroid()) {
+        return {
+          success: false,
+          message: 'Remote push notification tidak tersedia di Expo Go Android.',
           isPlatformSupported: false,
         };
       }
@@ -111,6 +120,7 @@ export function usePushNotifications(): UsePushNotificationsResult {
   // Sinkronkan pendaftaran perangkat dengan status autentikasi pada global state
   useEffect(() => {
     if (Platform.OS === 'web') return;
+    if (isExpoGoAndroid()) return;
     if (!isHydrated) return;
 
     if (!isAuthenticated || !contextToken) {

@@ -19,6 +19,7 @@ import { COLORS } from '../constants/colors';
 
 export default function RegisterScreen() {
   const { isAuthenticated, isHydrated } = useAuth();
+  const isRegisteringRef = React.useRef<boolean>(false);
   const [name, setName] = useState<string>('');
   const [username, setUsername] = useState<string>('');
   const [email, setEmail] = useState<string>('');
@@ -27,12 +28,22 @@ export default function RegisterScreen() {
 
   // Jika pengguna sudah terautentikasi di global state, arahkan ke beranda
   React.useEffect(() => {
-    if (isHydrated && isAuthenticated) {
+    if (isHydrated && isAuthenticated && !isRegisteringRef.current) {
       router.replace('/');
     }
   }, [isHydrated, isAuthenticated]);
 
   const handleRegister = async () => {
+    if (!isHydrated) {
+      Alert.alert('Mohon Tunggu', 'Sesi autentikasi sedang diperiksa. Silakan coba lagi.');
+      return;
+    }
+
+    if (isAuthenticated) {
+      router.replace('/');
+      return;
+    }
+
     const trimmedName = name.trim();
     const normalizedUsername = username.trim().toLowerCase();
     const trimmedEmail = email.trim();
@@ -83,6 +94,7 @@ export default function RegisterScreen() {
     }
 
     setIsLoading(true);
+    isRegisteringRef.current = true;
 
     try {
       const { data, error } = await supabase.auth.signUp({
@@ -106,20 +118,32 @@ export default function RegisterScreen() {
         return;
       }
 
+      if (data.session) {
+        const { error: signOutError } = await supabase.auth.signOut({
+          scope: 'local',
+        });
+        if (signOutError) {
+          console.error(
+            '[Register] Sesi registrasi gagal dicabut dari server:',
+            signOutError,
+          );
+        }
+      }
+
       const successMessage = data.session
-        ? 'Registrasi berhasil'
-        : 'Registrasi berhasil. Silakan cek email jika verifikasi diperlukan sebelum masuk.';
+        ? 'Akun berhasil dibuat. Silakan login menggunakan email dan password Anda.'
+        : 'Akun berhasil dibuat. Silakan cek email jika verifikasi diperlukan, lalu login menggunakan email dan password Anda.';
 
       if (Platform.OS === 'web') {
         if (typeof window !== 'undefined' && window.alert) {
           window.alert(successMessage);
         }
-        router.push('/login');
+        router.replace('/login');
         return;
       }
 
       Alert.alert('Berhasil', successMessage, [
-        { text: 'OK', onPress: () => router.push('/login') },
+        { text: 'OK', onPress: () => router.replace('/login') },
       ]);
     } catch (error) {
       console.error('[Register] Terjadi kesalahan saat registrasi:', error);
@@ -128,6 +152,7 @@ export default function RegisterScreen() {
         'Tidak dapat terhubung ke layanan autentikasi. Pastikan koneksi internet Anda tersedia.'
       );
     } finally {
+      isRegisteringRef.current = false;
       setIsLoading(false);
     }
   };

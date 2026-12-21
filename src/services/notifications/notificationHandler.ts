@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
+import { isRunningInExpoGo } from 'expo';
 import { Platform } from 'react-native';
 import { API_REGISTER_PUSH_TOKEN_URL } from '../api/endpoints';
 
@@ -8,6 +9,13 @@ export interface RegisterPushTokenResult {
   token?: string;
   message?: string;
   isPlatformSupported: boolean;
+}
+
+const EXPO_GO_ANDROID_MESSAGE =
+  'Remote push notification tidak tersedia di Expo Go Android. Gunakan Development Build.';
+
+export function isExpoGoAndroid(): boolean {
+  return Platform.OS === 'android' && isRunningInExpoGo();
 }
 
 /**
@@ -22,11 +30,7 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
     return null;
   }
 
-  // Expo Go Android tidak mendukung remote push notification.
-  if (Constants.executionEnvironment === 'storeClient') {
-    console.warn(
-      '[PushNotification] Expo Go terdeteksi. Push notification dinonaktifkan sementara. Gunakan Development Build untuk mengujinya.'
-    );
+  if (isExpoGoAndroid()) {
     return null;
   }
 
@@ -97,6 +101,14 @@ export async function sendPushTokenToBackend(
   pushToken: string,
   authToken: string,
 ): Promise<RegisterPushTokenResult> {
+  if (isExpoGoAndroid()) {
+    return {
+      success: false,
+      message: EXPO_GO_ANDROID_MESSAGE,
+      isPlatformSupported: false,
+    };
+  }
+
   if (Platform.OS === 'web') {
     return {
       success: false,
@@ -165,6 +177,14 @@ export async function sendPushTokenToBackend(
 export async function registerDeviceWithBackend(
   authToken: string,
 ): Promise<RegisterPushTokenResult> {
+  if (isExpoGoAndroid()) {
+    return {
+      success: false,
+      message: EXPO_GO_ANDROID_MESSAGE,
+      isPlatformSupported: false,
+    };
+  }
+
   if (Platform.OS === 'web') {
     return {
       success: false,

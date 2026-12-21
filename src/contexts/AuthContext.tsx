@@ -94,6 +94,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [foregroundTick, setForegroundTick] = useState<number>(0);
 
   const isMountedRef = useRef<boolean>(true);
+  const authStateRevisionRef = useRef<number>(0);
+  const currentSessionRef = useRef<AuthSession | null>(null);
   const inFlightRefreshRef = useRef<Promise<AuthSession | null> | null>(null);
 
   useEffect(() => {
@@ -105,6 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const clearAuthState = useCallback(() => {
     if (!isMountedRef.current) return;
+    currentSessionRef.current = null;
     setSession(null);
     setUser(null);
     setToken(null);
@@ -114,10 +117,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (supaSession: Session | null): AuthSession | null => {
       const normalized = normalizeSupabaseSession(supaSession);
       if (!normalized) {
+        currentSessionRef.current = null;
         clearAuthState();
         return null;
       }
 
+      currentSessionRef.current = normalized;
       if (isMountedRef.current) {
         setSession(normalized);
         setToken(normalized.access_token);
@@ -138,17 +143,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const refreshPromise = (async (): Promise<AuthSession | null> => {
+      const requestRevision = authStateRevisionRef.current;
       try {
         const { data, error } = await supabase.auth.getSession();
         if (error) {
           console.error('[AuthContext] Gagal membaca sesi Supabase:', error);
+          if (requestRevision !== authStateRevisionRef.current) {
+            return currentSessionRef.current;
+          }
           clearAuthState();
           return null;
+        }
+
+        if (requestRevision !== authStateRevisionRef.current) {
+          return currentSessionRef.current;
         }
 
         return applySupabaseSession(data.session);
       } catch (error) {
         console.error('[AuthContext] Gagal memulihkan sesi Supabase:', error);
+        if (requestRevision !== authStateRevisionRef.current) {
+          return currentSessionRef.current;
+        }
         clearAuthState();
         return null;
       } finally {
@@ -174,6 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      authStateRevisionRef.current += 1;
       applySupabaseSession(nextSession);
       if (isMountedRef.current) {
         setIsHydrated(true);
@@ -197,6 +214,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    */
   const signIn = useCallback(
     async (supabaseSession: Session | null): Promise<void> => {
+      authStateRevisionRef.current += 1;
       const normalized = applySupabaseSession(supabaseSession);
       if (!normalized) {
         const refreshed = await refreshSession();
@@ -216,14 +234,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * Menghapus sesi melalui Supabase Auth dan mengosongkan global state.
    */
   const signOut = useCallback(async (): Promise<void> => {
+    authStateRevisionRef.current += 1;
     try {
-      const { error } = await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
       if (error) {
         console.error('[AuthContext] Gagal signOut dari Supabase:', error);
       }
     } catch (error) {
       console.error('[AuthContext] Terjadi kesalahan saat signOut:', error);
     } finally {
+      authStateRevisionRef.current += 1;
       clearAuthState();
     }
   }, [clearAuthState]);

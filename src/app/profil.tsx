@@ -8,9 +8,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, router } from 'expo-router';
-import { getAuthToken } from '../services/storage/secureStorage';
 import { useAuth } from '../contexts/AuthContext';
-import { getApiBaseUrl } from '../services/api/apiConfig';
 import { COLORS } from '../constants/colors';
 import { BottomNav } from '../components/common/BottomNav';
 import { ProfileTopBar } from '../features/profile/components/ProfileTopBar';
@@ -22,7 +20,6 @@ import { ProfileLogoutButton } from '../features/profile/components/ProfileLogou
 export default function ProfilScreen() {
   const {
     user,
-    token: contextToken,
     isAuthenticated,
     isHydrated,
     signOut,
@@ -35,106 +32,13 @@ export default function ProfilScreen() {
       return;
     }
 
+    setIsLoggingOut(true);
     try {
-      setIsLoggingOut(true);
-
-      // 1. Ambil JWT token dari global state atau fallback storage
-      const token = contextToken || (await getAuthToken());
-
-      // 2. Jika token tidak tersedia, hapus sesi lokal & global state lalu arahkan ke login
-      // tanpa mengirim request logout yang tidak memiliki autentikasi
-      if (!token || !token.trim()) {
-        await signOut();
-        router.replace('/login');
-        return;
-      }
-
-      // 3. Jika token tersedia, kirim request POST ke endpoint backend logout dengan Authorization Bearer
-      let response: Response | null = null;
-      try {
-        response = await fetch(`${getApiBaseUrl()}/api/auth/logout`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-        });
-      } catch (networkError) {
-        // Tangani kegagalan jaringan: jangan mengklaim token sudah dicabut jika server tidak dapat dihubungi
-        console.error('Gagal menghubungi server backend untuk logout:', networkError);
-
-        const networkMessage =
-          'Tidak dapat terhubung ke server untuk mencabut token. Sesi pada perangkat ini telah dibersihkan demi keamanan.';
-
-        try {
-          await signOut();
-        } catch (storageError) {
-          console.error('Gagal menghapus sesi lokal:', storageError);
-        }
-
-        if (Platform.OS === 'web') {
-          if (typeof window !== 'undefined' && window.alert) {
-            window.alert(networkMessage);
-          }
-          router.replace('/login');
-          return;
-        }
-
-        Alert.alert('Koneksi Gagal', networkMessage, [
-          {
-            text: 'OK',
-            onPress: () => {
-              router.replace('/login');
-            },
-          },
-        ]);
-        return;
-      }
-
-      // 4. Tangani respons backend:
-      // Status 200: Logout berhasil, token dicabut di backend
-      // Status 401: Token sudah tidak valid atau telah dicabut sebelumnya
-      if (response && (response.status === 200 || response.status === 401)) {
-        await signOut();
-        router.replace('/login');
-        return;
-      }
-
-      // 5. Tangani respons server selain 200 dan 401
-      const serverErrorMessage =
-        'Terjadi kendala pada server saat memproses logout. Sesi pada perangkat ini telah dibersihkan demi keamanan.';
-
-      try {
-        await signOut();
-      } catch (storageError) {
-        console.error('Gagal menghapus sesi lokal:', storageError);
-      }
-
-      if (Platform.OS === 'web') {
-        if (typeof window !== 'undefined' && window.alert) {
-          window.alert(serverErrorMessage);
-        }
-        router.replace('/login');
-        return;
-      }
-
-      Alert.alert('Peringatan Logout', serverErrorMessage, [
-        {
-          text: 'OK',
-          onPress: () => {
-            router.replace('/login');
-          },
-        },
-      ]);
+      await signOut();
     } catch (error) {
       console.error('Gagal melakukan logout:', error);
-      try {
-        await signOut();
-      } catch (storageError) {
-        console.error('Gagal menghapus sesi lokal:', storageError);
-      }
-      router.replace('/login');
     } finally {
+      router.replace('/login');
       setIsLoggingOut(false);
     }
   };
