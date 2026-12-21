@@ -13,20 +13,37 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import {
-  AUTH_SESSION_KEY,
-  AuthSession,
-  deleteAuthSession,
-  getAuthSession,
-} from '../services/storage/secureStorage';
 import { useAuth } from '../contexts/AuthContext';
 import { registerDeviceWithBackend } from '../services/notifications/notificationHandler';
-import { getApiBaseUrl } from '../services/api/apiConfig';
+import { supabase } from '../services/supabase/supabaseClient';
 import { COLORS } from '../constants/colors';
 
-// Re-export untuk kompatibilitas jika dipanggil modul lain
-export { AUTH_SESSION_KEY, deleteAuthSession };
-export type { AuthSession };
+function getFriendlyLoginErrorMessage(error: { message?: string; status?: number }): string {
+  const rawMessage = (error.message || '').toLowerCase();
+
+  if (rawMessage.includes('invalid login credentials')) {
+    return 'Email atau password salah.';
+  }
+  if (rawMessage.includes('email not confirmed')) {
+    return 'Email belum dikonfirmasi. Silakan periksa email Anda untuk verifikasi terlebih dahulu.';
+  }
+  if (
+    error.status === 429 ||
+    rawMessage.includes('too many requests') ||
+    rawMessage.includes('rate limit')
+  ) {
+    return 'Terlalu banyak percobaan login. Silakan tunggu beberapa saat lalu coba lagi.';
+  }
+  if (
+    rawMessage.includes('failed to fetch') ||
+    rawMessage.includes('network request failed') ||
+    rawMessage.includes('network error')
+  ) {
+    return 'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi internet Anda.';
+  }
+
+  return error.message?.trim() || 'Gagal masuk ke akun. Silakan coba lagi.';
+}
 
 export default function LoginScreen() {
   const { isAuthenticated, isHydrated, signIn } = useAuth();
@@ -35,29 +52,11 @@ export default function LoginScreen() {
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  // Sinkronisasi dengan global auth state dan isi ulang email terakhir jika ada
+  // Sinkronisasi dengan global auth state Supabase
   useEffect(() => {
-    if (!isHydrated) {
-      return;
-    }
-
-    if (isAuthenticated) {
+    if (isHydrated && isAuthenticated) {
       router.replace('/');
-      return;
     }
-
-    const prefillLastEmail = async () => {
-      try {
-        const session = await getAuthSession();
-        if (session?.email) {
-          setEmail((prev) => prev || session.email);
-        }
-      } catch (error) {
-        console.error('Gagal membaca sesi authentication dari storage:', error);
-      }
-    };
-
-    prefillLastEmail();
   }, [isHydrated, isAuthenticated]);
 
   const handleLogin = async () => {
@@ -92,72 +91,53 @@ export default function LoginScreen() {
     setIsLoading(true);
 
     try {
-      const loginUrl = `${getApiBaseUrl()}/api/auth/login`;
-      const response = await fetch(loginUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email: trimmedEmail,
-          password,
-        }),
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
       });
 
-      let responseData: any = null;
-      try {
-        responseData = await response.json();
-      } catch {
-        // Jika response bukan JSON valid
+      if (error) {
+        const friendlyMessage = getFriendlyLoginErrorMessage(error);
+        setErrorMessage(friendlyMessage);
+        Alert.alert('Gagal Masuk', friendlyMessage);
+        return;
       }
 
-      if (response.ok && responseData?.token && responseData?.user) {
-        const { token, user } = responseData;
-
-        // Validasi tipe data token dan user dari respons backend
-        if (typeof token !== 'string' || !token.trim() || !user.email) {
-          throw new Error('Format respons autentikasi tidak valid dari server.');
-        }
-
-        // Simpan sesi autentikasi ke storage persisten dan perbarui global state
-        // Password TIDAK disimpan ke session
-        await signIn({ email: user.email, name: user.name, token });
-
-        // Daftarkan perangkat untuk push notification setelah login berhasil (di latar belakang tanpa mengganggu alur UI)
-        if (Platform.OS !== 'web') {
-          registerDeviceWithBackend(token).catch((err) => {
-            console.warn('[Login] Pendaftaran token perangkat dilewati:', err);
-          });
-        }
-
-        if (Platform.OS === 'web') {
-          if (typeof window !== 'undefined' && window.alert) {
-            window.alert('Login berhasil');
-          }
-          router.replace('/');
-          return;
-        }
-
-        Alert.alert('Login berhasil', 'Login berhasil', [
-          {
-            text: 'OK',
-            onPress: () => router.replace('/'),
-          },
-        ]);
-      } else {
-        // Ambil pesan error dari respons backend jika tersedia
-        const backendMessage =
-          typeof responseData?.message === 'string' && responseData.message.trim()
-            ? responseData.message.trim()
-            : 'Email atau password salah.';
-
-        setErrorMessage(backendMessage);
-        Alert.alert('Gagal Masuk', backendMessage);
+      if (!data.session || !data.user) {
+        const fallbackMessage = 'Sesi autentikasi tidak dapat dibuat. Silakan coba lagi.';
+        setErrorMessage(fallbackMessage);
+        Alert.alert('Gagal Masuk', fallbackMessage);
+        return;
       }
+
+      // Sinkronkan session Supabase dengan AuthContext
+      await signIn(data.session);
+
+      // Daftarkan perangkat untuk push notification setelah login berhasil (di latar belakang tanpa mengganggu alur UI)
+      if (Platform.OS !== 'web' && data.session.access_token) {
+        registerDeviceWithBackend(data.session.access_token).catch((err) => {
+          console.warn('[Login] Pendaftaran token perangkat dilewati:', err);
+        });
+      }
+
+      if (Platform.OS === 'web') {
+        if (typeof window !== 'undefined' && window.alert) {
+          window.alert('Login berhasil');
+        }
+        router.replace('/');
+        return;
+      }
+
+      Alert.alert('Login berhasil', 'Login berhasil', [
+        {
+          text: 'OK',
+          onPress: () => router.replace('/'),
+        },
+      ]);
     } catch (error) {
-      console.error('[Login] Terjadi kesalahan saat menghubungi server:', error);
+      console.error('[Login] Terjadi kesalahan saat login:', error);
       const networkErrorMessage =
-        'Tidak dapat terhubung ke server. Pastikan server backend aktif dan koneksi tersedia.';
+        'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi internet Anda.';
       setErrorMessage(networkErrorMessage);
       Alert.alert('Koneksi Gagal', networkErrorMessage);
     } finally {

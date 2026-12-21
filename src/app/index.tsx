@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Alert,
   Dimensions,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -30,17 +31,15 @@ export type { Product, RawProductPayload };
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
-// REST API Endpoint: GET /api/products (via src/services/api/apiClient.ts)
+// Sumber data produk: Supabase (`products`, `product_images`, `profiles`) via src/services/api/apiClient.ts
 const FOREGROUND_REFRESH_COOLDOWN_MS = 3000;
 
 export default function HomeScreen() {
   const {
-    token,
+    user,
     isAuthenticated,
     isHydrated,
     foregroundTick,
-    signOut,
-    refreshSession,
   } = useAuth();
 
   // Inisialisasi registrasi push notification jika sesi login terdeteksi
@@ -52,9 +51,10 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
-  // State untuk menyimpan Product sesuai Data Model Task 1 & Task 2
+  // State untuk menyimpan Product sesuai Data Model Supabase
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Week 6 Task 03: State koneksi offline/online
@@ -62,17 +62,16 @@ export default function HomeScreen() {
   const wasOfflineRef = useRef<boolean>(false);
   const isFetchingRef = useRef<boolean>(false);
   const isAuthenticatedRef = useRef<boolean>(isAuthenticated);
-  const tokenRef = useRef<string | null>(token);
   const hasInitialLoadedRef = useRef<boolean>(false);
+  const lastLoadedUserIdRef = useRef<string | null>(null);
   const lastFetchTimeRef = useRef<number>(0);
 
   useEffect(() => {
     isAuthenticatedRef.current = isAuthenticated;
-    tokenRef.current = token;
-  }, [isAuthenticated, token]);
+  }, [isAuthenticated]);
 
-  // Week 4 Task 2, Week 5 (JWT), Week 6 Task 01 (API Error) & Task 03 (Offline)
-  const loadPrelovedProducts = useCallback(async (passedToken?: unknown) => {
+  // Pengambilan data produk dari Supabase (beserta penanganan error & offline)
+  const loadPrelovedProducts = useCallback(async (options?: { silentLoading?: boolean }) => {
     // Cegah pemanggilan request ganda jika sedang dalam proses pemanggilan API
     if (isFetchingRef.current) {
       return;
@@ -80,35 +79,15 @@ export default function HomeScreen() {
 
     try {
       isFetchingRef.current = true;
-      setIsLoading(true);
+      if (!options?.silentLoading) {
+        setIsLoading(true);
+      }
       setErrorMessage(null);
 
-      // Pastikan token tersedia dari argumen, global state, atau refreshSession
-      let activeToken =
-        typeof passedToken === "string" && passedToken.trim()
-          ? passedToken
-          : tokenRef.current;
+      // Ambil data produk berstatus active melalui Supabase client
+      const result = await fetchPrelovedProducts();
 
-      if (!activeToken) {
-        const refreshed = await refreshSession();
-        if (!refreshed?.token?.trim()) {
-          await signOut();
-          return;
-        }
-        activeToken = refreshed.token;
-      }
-
-      // Ambil data produk melalui API utility
-      const result = await fetchPrelovedProducts(activeToken);
-
-      // Jika token ditolak oleh server (401: kedaluwarsa, tidak valid, atau telah dicabut)
-      if (result.isUnauthorized) {
-        await signOut();
-        return;
-      }
-
-      // Jika request gagal (network error, status non-2xx, parse JSON error)
-      // Jangan hapus sesi valid ketika jaringan sedang offline / bermasalah
+      // Jika request gagal, tampilkan pesan error tanpa menghapus sesi autentikasi Supabase
       if (!result.success || !result.data) {
         setErrorMessage(
           result.errorMessage || "Gagal memuat produk dari server.",
@@ -129,7 +108,20 @@ export default function HomeScreen() {
       setIsLoading(false);
       isFetchingRef.current = false;
     }
-  }, [refreshSession, signOut]);
+  }, []);
+
+  const handleRefresh = useCallback(async () => {
+    if (isFetchingRef.current || !isAuthenticatedRef.current) {
+      return;
+    }
+
+    setIsRefreshing(true);
+    try {
+      await loadPrelovedProducts({ silentLoading: true });
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [loadPrelovedProducts]);
 
   // Muat produk setelah AuthContext selesai melakukan hydration & user terautentikasi
   useEffect(() => {
@@ -137,15 +129,17 @@ export default function HomeScreen() {
       return;
     }
 
-    if (isAuthenticated && token) {
-      if (!hasInitialLoadedRef.current) {
+    if (isAuthenticated && user?.id) {
+      if (!hasInitialLoadedRef.current || lastLoadedUserIdRef.current !== user.id) {
         hasInitialLoadedRef.current = true;
-        loadPrelovedProducts(token);
+        lastLoadedUserIdRef.current = user.id;
+        loadPrelovedProducts();
       }
     } else {
       hasInitialLoadedRef.current = false;
+      lastLoadedUserIdRef.current = null;
     }
-  }, [isHydrated, isAuthenticated, token, loadPrelovedProducts]);
+  }, [isHydrated, isAuthenticated, user?.id, loadPrelovedProducts]);
 
   // Week 12 (App Lifecycle): Segarkan produk saat aplikasi kembali ke foreground
   useEffect(() => {
@@ -156,13 +150,12 @@ export default function HomeScreen() {
     if (
       isHydrated &&
       isAuthenticatedRef.current &&
-      tokenRef.current &&
       !isOffline &&
       !isFetchingRef.current
     ) {
       const elapsed = Date.now() - lastFetchTimeRef.current;
       if (elapsed >= FOREGROUND_REFRESH_COOLDOWN_MS) {
-        loadPrelovedProducts(tokenRef.current);
+        loadPrelovedProducts({ silentLoading: true });
       }
     }
   }, [foregroundTick, isHydrated, isOffline, loadPrelovedProducts]);
@@ -180,12 +173,8 @@ export default function HomeScreen() {
         if (wasOfflineRef.current) {
           wasOfflineRef.current = false;
           // Panggil loadPrelovedProducts hanya jika user terverifikasi dan tidak sedang fetching
-          if (
-            isAuthenticatedRef.current &&
-            tokenRef.current &&
-            !isFetchingRef.current
-          ) {
-            loadPrelovedProducts(tokenRef.current);
+          if (isAuthenticatedRef.current && !isFetchingRef.current) {
+            loadPrelovedProducts();
           }
         }
       }
@@ -259,6 +248,14 @@ export default function HomeScreen() {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            colors={[COLORS.primaryGreen]}
+            tintColor={COLORS.primaryGreen}
+          />
+        }
       >
         {/* 1.2 KATEGORI SECTION */}
         <CategorySection
@@ -318,12 +315,19 @@ export default function HomeScreen() {
                   key={item.id}
                   product={item}
                   cardWidth={cardWidth}
-                  onPress={(product) =>
+                  onPress={(product) => {
+                    const productId = String(product.id);
+                    const sellerLine = product.seller
+                      ? `\nPenjual: ${product.seller.name}`
+                      : "";
+                    const descriptionLine = product.description
+                      ? `\n\n${product.description}`
+                      : "";
                     Alert.alert(
                       product.name,
-                      `Harga: ${formatRupiah(product.price)}\nLokasi: ${product.location}\nKondisi: ${product.condition}`,
-                    )
-                  }
+                      `ID: ${productId}\nHarga: ${formatRupiah(product.price)}\nLokasi: ${product.location}\nKondisi: ${product.condition}${sellerLine}${descriptionLine}`,
+                    );
+                  }}
                 />
               ))}
             </View>

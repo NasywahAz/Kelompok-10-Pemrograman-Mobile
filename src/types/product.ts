@@ -1,23 +1,66 @@
-// Data Model Product (Task 1)
-export interface Product {
-  id: number;
+export type ProductStatus = 'draft' | 'active' | 'sold';
+
+export interface ProductSeller {
+  id: string;
+  username: string;
   name: string;
+  avatarUrl: string | null;
+  city: string | null;
+  isAnonymized: boolean;
+}
+
+export interface ProductImage {
+  id: string;
+  imagePath: string;
+  imageUrl: string;
+  position: number;
+}
+
+// Data Model Product untuk UI (berbasis skema Supabase)
+export interface Product {
+  id: string;
+  sellerId: string;
+  name: string;
+  description: string;
   price: number;
   location: string;
   condition: string;
   category: string;
+  status: ProductStatus;
   image: string;
+  images: ProductImage[];
+  seller: ProductSeller | null;
+  createdAt: string;
   tag?: string | null;
 }
 
-// Interface Payload Data Produk Mentah dari REST API
-export interface RawProductPayload {
-  id: number;
+export interface RawProductImageRow {
+  id: string;
+  image_path: string;
+  position: number;
+}
+
+export interface RawProfileRow {
+  id: string;
+  username: string;
   name: string;
-  price: number;
-  location: string;
-  condition: string;
+  avatar_path: string | null;
+  city: string | null;
+  is_anonymized: boolean;
+}
+
+// Interface baris produk mentah dari query relasional Supabase
+export interface RawProductPayload {
+  id: string;
+  seller_id: string;
+  name: string;
+  description: string | null;
   category: string;
-  image: string;
-  tag?: string | null;
+  condition: string;
+  price: number | string;
+  location: string | null;
+  status: ProductStatus;
+  created_at: string;
+  product_images?: RawProductImageRow[] | null;
+  profiles?: RawProfileRow | RawProfileRow[] | null;
 }

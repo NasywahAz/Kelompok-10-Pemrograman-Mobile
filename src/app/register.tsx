@@ -14,12 +14,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-import { getApiBaseUrl } from '../services/api/apiConfig';
+import { supabase } from '../services/supabase/supabaseClient';
 import { COLORS } from '../constants/colors';
 
 export default function RegisterScreen() {
   const { isAuthenticated, isHydrated } = useAuth();
   const [name, setName] = useState<string>('');
+  const [username, setUsername] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -33,10 +34,25 @@ export default function RegisterScreen() {
 
   const handleRegister = async () => {
     const trimmedName = name.trim();
+    const normalizedUsername = username.trim().toLowerCase();
     const trimmedEmail = email.trim();
 
     if (!trimmedName) {
       Alert.alert('Perhatian', 'Nama lengkap wajib diisi.');
+      return;
+    }
+
+    if (!normalizedUsername) {
+      Alert.alert('Perhatian', 'Username wajib diisi.');
+      return;
+    }
+
+    const usernameRegex = /^[a-z0-9_]{3,20}$/;
+    if (!usernameRegex.test(normalizedUsername)) {
+      Alert.alert(
+        'Perhatian',
+        'Username harus 3–20 karakter dan hanya boleh berisi huruf kecil, angka, dan underscore (_).'
+      );
       return;
     }
 
@@ -69,51 +85,48 @@ export default function RegisterScreen() {
     setIsLoading(true);
 
     try {
-      const registerUrl = `${getApiBaseUrl()}/api/auth/register`;
-      const response = await fetch(registerUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
+      const { data, error } = await supabase.auth.signUp({
+        email: trimmedEmail,
+        password,
+        options: {
+          data: {
+            username: normalizedUsername,
+            name: trimmedName,
+          },
         },
-        body: JSON.stringify({
-          name: trimmedName,
-          email: trimmedEmail,
-          password,
-        }),
       });
 
-      let responseData: any = null;
-      try {
-        responseData = await response.json();
-      } catch {
-        // Response bukan JSON valid
+      if (error) {
+        Alert.alert('Gagal Daftar', error.message || 'Gagal melakukan registrasi.');
+        return;
       }
 
-      if (response.status === 201 && responseData?.status === 'success') {
-        if (Platform.OS === 'web') {
-          if (typeof window !== 'undefined' && window.alert) {
-            window.alert('Registrasi berhasil');
-          }
-          router.push('/login');
-          return;
+      if (!data.user) {
+        Alert.alert('Gagal Daftar', 'Gagal membuat akun pengguna.');
+        return;
+      }
+
+      const successMessage = data.session
+        ? 'Registrasi berhasil'
+        : 'Registrasi berhasil. Silakan cek email jika verifikasi diperlukan sebelum masuk.';
+
+      if (Platform.OS === 'web') {
+        if (typeof window !== 'undefined' && window.alert) {
+          window.alert(successMessage);
         }
-
-        Alert.alert('Berhasil', 'Registrasi berhasil', [
-          { text: 'OK', onPress: () => router.push('/login') },
-        ]);
-      } else {
-        const backendMessage =
-          typeof responseData?.message === 'string' && responseData.message.trim()
-            ? responseData.message.trim()
-            : 'Gagal melakukan registrasi.';
-
-        Alert.alert('Gagal Daftar', backendMessage);
+        router.push('/login');
+        return;
       }
+
+      Alert.alert('Berhasil', successMessage, [
+        { text: 'OK', onPress: () => router.push('/login') },
+      ]);
     } catch (error) {
-      console.error('[Register] Terjadi kesalahan saat menghubungi server:', error);
-      const networkErrorMessage =
-        'Tidak dapat terhubung ke server. Pastikan server backend aktif dan koneksi tersedia.';
-      Alert.alert('Koneksi Gagal', networkErrorMessage);
+      console.error('[Register] Terjadi kesalahan saat registrasi:', error);
+      Alert.alert(
+        'Koneksi Gagal',
+        'Tidak dapat terhubung ke layanan autentikasi. Pastikan koneksi internet Anda tersedia.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -154,6 +167,21 @@ export default function RegisterScreen() {
                 value={name}
                 onChangeText={setName}
                 autoCapitalize="words"
+                returnKeyType="next"
+              />
+            </View>
+
+            {/* Input Username */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Username</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Username"
+                placeholderTextColor={COLORS.mutedText}
+                value={username}
+                onChangeText={setUsername}
+                autoCapitalize="none"
+                autoCorrect={false}
                 returnKeyType="next"
               />
             </View>

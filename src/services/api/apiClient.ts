@@ -1,121 +1,186 @@
-import { API_PRODUCTS_URL } from './endpoints';
-import { Product, RawProductPayload } from '../../types/product';
+import { supabase } from '../supabase/supabaseClient';
+import {
+  Product,
+  ProductImage,
+  ProductSeller,
+  RawProductImageRow,
+  RawProductPayload,
+  RawProfileRow,
+} from '../../types/product';
 
 export interface FetchProductsResult {
   success: boolean;
   data?: Product[];
   errorMessage?: string;
-  isUnauthorized?: boolean;
+}
+
+const PRODUCT_IMAGES_BUCKET = 'product-images';
+const PROFILE_AVATARS_BUCKET = 'profile-avatars';
+
+function getStoragePublicUrl(bucket: string, path: string | null | undefined): string {
+  const trimmedPath = path?.trim();
+  if (!trimmedPath) {
+    return '';
+  }
+
+  const { data } = supabase.storage.from(bucket).getPublicUrl(trimmedPath);
+  return data.publicUrl;
+}
+
+function mapProductImages(rawImages: RawProductImageRow[] | null | undefined): ProductImage[] {
+  if (!Array.isArray(rawImages) || rawImages.length === 0) {
+    return [];
+  }
+
+  return [...rawImages]
+    .sort((a, b) => Number(a.position) - Number(b.position))
+    .map((img) => ({
+      id: String(img.id),
+      imagePath: String(img.image_path ?? ''),
+      imageUrl: getStoragePublicUrl(PRODUCT_IMAGES_BUCKET, img.image_path),
+      position: Number(img.position),
+    }));
+}
+
+function mapProductSeller(
+  rawProfiles: RawProfileRow | RawProfileRow[] | null | undefined,
+): ProductSeller | null {
+  const profile = Array.isArray(rawProfiles) ? rawProfiles[0] : rawProfiles;
+  if (!profile) {
+    return null;
+  }
+
+  const isAnonymized = Boolean(profile.is_anonymized);
+  const rawName = typeof profile.name === 'string' ? profile.name.trim() : '';
+  const rawUsername = typeof profile.username === 'string' ? profile.username.trim() : '';
+
+  return {
+    id: String(profile.id),
+    username: isAnonymized ? 'anonim' : rawUsername,
+    name: isAnonymized ? 'Penjual Preloved' : rawName || rawUsername || 'Penjual',
+    avatarUrl: isAnonymized
+      ? null
+      : getStoragePublicUrl(PROFILE_AVATARS_BUCKET, profile.avatar_path) || null,
+    city: profile.city ?? null,
+    isAnonymized,
+  };
+}
+
+function mapSupabaseProductToUi(item: RawProductPayload): Product {
+  const images = mapProductImages(item.product_images);
+  const primaryImage = images.find((img) => img.position === 1) ?? images[0];
+  const seller = mapProductSeller(item.profiles);
+  const parsedPrice = Number(item.price);
+
+  return {
+    id: String(item.id),
+    sellerId: String(item.seller_id),
+    name: String(item.name ?? ''),
+    description: typeof item.description === 'string' ? item.description : '',
+    price: Number.isFinite(parsedPrice) ? parsedPrice : 0,
+    location:
+      typeof item.location === 'string' && item.location.trim()
+        ? item.location.trim()
+        : seller?.city || 'Lokasi belum tersedia',
+    condition: String(item.condition ?? ''),
+    category: String(item.category ?? ''),
+    status: item.status,
+    image: primaryImage?.imageUrl ?? '',
+    images,
+    seller,
+    createdAt: String(item.created_at ?? ''),
+    tag: null,
+  };
+}
+
+function getFriendlyProductsErrorMessage(error: {
+  message?: string;
+  code?: string;
+}): string {
+  const message = (error.message || '').toLowerCase();
+
+  if (
+    message.includes('failed to fetch') ||
+    message.includes('network request failed') ||
+    message.includes('network error')
+  ) {
+    return 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda dan coba lagi.';
+  }
+
+  if (
+    error.code === '42501' ||
+    message.includes('permission denied') ||
+    message.includes('jwt')
+  ) {
+    return 'Akses data produk ditolak. Pastikan Anda sudah masuk dengan akun yang aktif.';
+  }
+
+  return error.message?.trim() || 'Gagal memuat produk dari Supabase.';
 }
 
 /**
- * Mengambil data produk dari REST API dengan header Authorization Bearer token.
- * Menangani network error, status non-2xx (401, 404, 500+), dan parsing JSON.
- *
- * @param token Token JWT yang valid dari session user
- * @returns FetchProductsResult berisi status keberhasilan, data produk terpetakan, atau pesan error
+ * Mengambil daftar produk berstatus 'active' langsung dari Supabase
+ * beserta relasi foto produk (`product_images`) dan profil penjual (`profiles`).
  */
-export async function fetchPrelovedProducts(token: string): Promise<FetchProductsResult> {
-  // 1. Ambil data dari REST API endpoint dengan header Authorization Bearer
-  let response: Response;
+export async function fetchPrelovedProducts(): Promise<FetchProductsResult> {
   try {
-    response = await fetch(API_PRODUCTS_URL, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-    });
-  } catch (networkError) {
-    // Penanganan error koneksi jaringan / server tidak dapat dijangkau
-    console.error('Koneksi ke REST API gagal:', networkError);
-    return {
-      success: false,
-      errorMessage:
-        'Tidak dapat terhubung ke server. Pastikan server backend aktif dan periksa koneksi internet Anda.',
-    };
-  }
+    const { data, error } = await supabase
+      .from('products')
+      .select(
+        `
+          id,
+          seller_id,
+          name,
+          description,
+          category,
+          condition,
+          price,
+          location,
+          status,
+          created_at,
+          product_images (
+            id,
+            image_path,
+            position
+          ),
+          profiles (
+            id,
+            username,
+            name,
+            avatar_path,
+            city,
+            is_anonymized
+          )
+        `,
+      )
+      .eq('status', 'active')
+      .order('created_at', { ascending: false });
 
-  // 2. Jika token ditolak oleh server (401: kedaluwarsa, tidak valid, atau telah dicabut)
-  if (response.status === 401) {
-    return {
-      success: false,
-      isUnauthorized: true,
-      errorMessage: 'Sesi autentikasi telah berakhir. Silakan masuk kembali.',
-    };
-  }
-
-  // 3. Penanganan HTTP error response (status non-2xx selain 401)
-  if (!response.ok) {
-    let serverMessage: string | null = null;
-    try {
-      const errorData = await response.json();
-      if (errorData && typeof errorData.message === 'string' && errorData.message.trim()) {
-        serverMessage = errorData.message.trim();
-      }
-    } catch {
-      // Abaikan jika respons error server bukan format JSON valid
-    }
-
-    if (response.status === 404) {
-      // Penanganan HTTP 404 Not Found
+    if (error) {
+      console.error('[apiClient] Gagal mengambil produk dari Supabase:', error);
       return {
         success: false,
-        errorMessage: serverMessage || 'Endpoint atau data produk tidak ditemukan (Error 404).',
+        errorMessage: getFriendlyProductsErrorMessage(error),
       };
     }
 
-    if (response.status >= 500) {
-      // Penanganan HTTP 500 dan Server Error lainnya
-      return {
-        success: false,
-        errorMessage:
-          serverMessage || `Server sedang bermasalah (Error ${response.status}). Silakan coba beberapa saat lagi.`,
-      };
-    }
-
-    // Penanganan HTTP error lainnya (misal 400, 403)
-    return {
-      success: false,
-      errorMessage: serverMessage || `Gagal memuat produk dari server (status ${response.status}).`,
-    };
-  }
-
-  // 4. Parse JSON response menjadi RawProductPayload[]
-  let rawData: RawProductPayload[];
-  try {
-    rawData = await response.json();
-  } catch {
-    return {
-      success: false,
-      errorMessage: 'Format data produk dari server tidak valid.',
-    };
-  }
-
-  // 5. Mapping data mentah ke Data Model Product (Task 1 & Task 2)
-  try {
-    const mappedProducts: Product[] = Array.isArray(rawData)
-      ? rawData.map((item: RawProductPayload) => ({
-          id: Number(item.id),
-          name: String(item.name),
-          price: Number(item.price),
-          location: String(item.location),
-          condition: String(item.condition),
-          category: String(item.category),
-          image: String(item.image),
-          tag: item.tag ?? null,
-        }))
-      : [];
+    const rawRows = (data ?? []) as RawProductPayload[];
+    const mappedProducts: Product[] = rawRows.map(mapSupabaseProductToUi);
 
     return {
       success: true,
       data: mappedProducts,
     };
   } catch (error) {
-    console.error('Terjadi kesalahan tak terduga saat memproses produk:', error);
+    console.error('[apiClient] Terjadi kesalahan tak terduga saat memuat produk:', error);
     return {
       success: false,
-      errorMessage: 'Terjadi kesalahan saat memproses data produk.',
+      errorMessage:
+        error instanceof Error &&
+        (error.message.toLowerCase().includes('fetch') ||
+          error.message.toLowerCase().includes('network'))
+          ? 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda dan coba lagi.'
+          : 'Terjadi kesalahan saat memproses data produk.',
     };
   }
 }

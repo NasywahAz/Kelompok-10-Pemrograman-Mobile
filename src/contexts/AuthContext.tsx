@@ -7,27 +7,22 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { AppStateStatus } from 'react-native';
-import {
-  AuthSession,
-  deleteAuthSession,
-  getAuthSession,
-  getRegisteredUser,
-  saveAuthSession,
-} from '../services/storage/secureStorage';
+import { AppStateStatus, Platform } from 'react-native';
+import type { Session } from '@supabase/supabase-js';
+import { supabase } from '../services/supabase/supabaseClient';
 import { useAppLifecycle } from '../hooks/useAppLifecycle';
 
 export interface AuthUser {
+  id: string;
   email: string;
   name: string;
+  username?: string;
   loginAt?: string;
 }
 
-export interface SignInParams {
-  email: string;
-  name?: string;
+export type AuthSession = Session & {
   token: string;
-}
+};
 
 export interface AuthContextValue {
   user: AuthUser | null;
@@ -37,57 +32,58 @@ export interface AuthContextValue {
   isHydrated: boolean;
   appState: AppStateStatus;
   foregroundTick: number;
-  signIn: (params: SignInParams) => Promise<void>;
+  signIn: (supabaseSession: Session | null) => Promise<void>;
   signOut: () => Promise<void>;
   refreshSession: () => Promise<AuthSession | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-/**
- * Memvalidasi struktur sesi autentikasi dan keberadaan token JWT.
- */
-function isSessionStructurallyValid(
-  session: AuthSession | null,
-): session is AuthSession & { token: string } {
-  return Boolean(
-    session &&
-      session.isLoggedIn === true &&
-      typeof session.email === 'string' &&
-      session.email.trim().length > 0 &&
-      typeof session.token === 'string' &&
-      session.token.trim().length > 0,
-  );
+function isClientRuntime(): boolean {
+  return Platform.OS !== 'web' || typeof window !== 'undefined';
 }
 
-/**
- * Resolusi nama pengguna secara konsisten dari sesi atau fallback email.
- */
-async function resolveUserName(session: AuthSession): Promise<string> {
-  if (typeof session.name === 'string' && session.name.trim()) {
-    return session.name.trim();
+function normalizeSupabaseSession(
+  supaSession: Session | null,
+): AuthSession | null {
+  if (
+    !supaSession ||
+    typeof supaSession.access_token !== 'string' ||
+    !supaSession.access_token.trim() ||
+    !supaSession.user
+  ) {
+    return null;
   }
 
-  try {
-    const registeredUser = await getRegisteredUser();
-    if (
-      registeredUser &&
-      registeredUser.email &&
-      registeredUser.email.toLowerCase() === session.email.toLowerCase() &&
-      registeredUser.name
-    ) {
-      return registeredUser.name;
-    }
-  } catch (error) {
-    console.warn('[AuthContext] Gagal membaca fallback registeredUser:', error);
-  }
+  return {
+    ...supaSession,
+    token: supaSession.access_token,
+  };
+}
 
-  if (session.email.toLowerCase() === 'test@preloved.com') {
-    return 'Pengguna Preloved';
-  }
+function mapSupabaseSessionToUser(supaSession: Session): AuthUser {
+  const supaUser = supaSession.user;
+  const email = supaUser.email ?? '';
+  const metadata = supaUser.user_metadata ?? {};
 
-  const emailPrefix = session.email.split('@')[0] || 'Pengguna';
-  return emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1);
+  const metaName =
+    typeof metadata.name === 'string' ? metadata.name.trim() : '';
+  const metaUsername =
+    typeof metadata.username === 'string' ? metadata.username.trim() : '';
+
+  const emailPrefix = email.split('@')[0] || 'Pengguna';
+  const fallbackName =
+    email.toLowerCase() === 'test@preloved.com'
+      ? 'Pengguna Preloved'
+      : emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1);
+
+  return {
+    id: supaUser.id,
+    email,
+    name: metaName || metaUsername || fallbackName,
+    username: metaUsername || undefined,
+    loginAt: supaUser.last_sign_in_at ?? supaUser.created_at,
+  };
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -114,9 +110,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null);
   }, []);
 
+  const applySupabaseSession = useCallback(
+    (supaSession: Session | null): AuthSession | null => {
+      const normalized = normalizeSupabaseSession(supaSession);
+      if (!normalized) {
+        clearAuthState();
+        return null;
+      }
+
+      if (isMountedRef.current) {
+        setSession(normalized);
+        setToken(normalized.access_token);
+        setUser(mapSupabaseSessionToUser(normalized));
+      }
+
+      return normalized;
+    },
+    [clearAuthState],
+  );
+
   /**
-   * Membaca dan memvalidasi sesi persisten dari SecureStore/localStorage.
-   * Tidak menghapus sesi yang valid ketika perangkat sedang offline.
+   * Memulihkan dan memvalidasi sesi aktif melalui Supabase client.
    */
   const refreshSession = useCallback(async (): Promise<AuthSession | null> => {
     if (inFlightRefreshRef.current) {
@@ -125,42 +139,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const refreshPromise = (async (): Promise<AuthSession | null> => {
       try {
-        const storedSession = await getAuthSession();
-
-        if (!storedSession) {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) {
+          console.error('[AuthContext] Gagal membaca sesi Supabase:', error);
           clearAuthState();
           return null;
         }
 
-        if (!isSessionStructurallyValid(storedSession)) {
-          // Data sesi ada tetapi tidak lengkap / tidak memiliki token valid
-          try {
-            await deleteAuthSession();
-          } catch (deleteError) {
-            console.error(
-              '[AuthContext] Gagal membersihkan sesi yang tidak valid:',
-              deleteError,
-            );
-          }
-          clearAuthState();
-          return null;
-        }
-
-        const resolvedName = await resolveUserName(storedSession);
-
-        if (isMountedRef.current) {
-          setSession(storedSession);
-          setToken(storedSession.token);
-          setUser({
-            email: storedSession.email,
-            name: resolvedName,
-            loginAt: storedSession.loginAt,
-          });
-        }
-
-        return storedSession;
+        return applySupabaseSession(data.session);
       } catch (error) {
-        console.error('[AuthContext] Gagal memulihkan sesi dari storage:', error);
+        console.error('[AuthContext] Gagal memulihkan sesi Supabase:', error);
         clearAuthState();
         return null;
       } finally {
@@ -173,59 +161,68 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     inFlightRefreshRef.current = refreshPromise;
     return refreshPromise;
-  }, [clearAuthState]);
+  }, [applySupabaseSession, clearAuthState]);
 
-  // Hydration terpusat saat aplikasi pertama kali dibuka
+  // Hydration awal & sinkronisasi realtime perubahan sesi Supabase Auth
   useEffect(() => {
+    if (isClientRuntime()) {
+      supabase.auth.startAutoRefresh().catch((err) => {
+        console.warn('[AuthContext] startAutoRefresh gagal:', err);
+      });
+    }
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      applySupabaseSession(nextSession);
+      if (isMountedRef.current) {
+        setIsHydrated(true);
+      }
+    });
+
     refreshSession();
-  }, [refreshSession]);
+
+    return () => {
+      subscription.unsubscribe();
+      if (isClientRuntime()) {
+        supabase.auth.stopAutoRefresh().catch(() => {
+          // Abaikan error pembersihan saat unmount
+        });
+      }
+    };
+  }, [applySupabaseSession, refreshSession]);
 
   /**
-   * Menyimpan sesi login ke storage persisten dan memperbarui global state.
+   * Menyinkronkan session hasil login Supabase Auth ke global state.
    */
   const signIn = useCallback(
-    async ({ email, name, token: newToken }: SignInParams): Promise<void> => {
-      const trimmedEmail = email.trim();
-      const trimmedToken = newToken.trim();
-
-      if (!trimmedEmail || !trimmedToken) {
-        throw new Error('Email dan token autentikasi wajib valid saat signIn.');
+    async (supabaseSession: Session | null): Promise<void> => {
+      const normalized = applySupabaseSession(supabaseSession);
+      if (!normalized) {
+        const refreshed = await refreshSession();
+        if (!refreshed) {
+          throw new Error('Session Supabase tidak tersedia setelah login.');
+        }
       }
 
-      await saveAuthSession(trimmedEmail, name, trimmedToken);
-
-      const persistedSession = (await getAuthSession()) ?? {
-        isLoggedIn: true,
-        email: trimmedEmail,
-        name: name || undefined,
-        token: trimmedToken,
-        loginAt: new Date().toISOString(),
-      };
-
-      const resolvedName = await resolveUserName(persistedSession);
-
       if (isMountedRef.current) {
-        setSession(persistedSession);
-        setToken(trimmedToken);
-        setUser({
-          email: persistedSession.email,
-          name: resolvedName,
-          loginAt: persistedSession.loginAt,
-        });
         setIsHydrated(true);
       }
     },
-    [],
+    [applySupabaseSession, refreshSession],
   );
 
   /**
-   * Menghapus sesi dari storage persisten dan mengosongkan global state.
+   * Menghapus sesi melalui Supabase Auth dan mengosongkan global state.
    */
   const signOut = useCallback(async (): Promise<void> => {
     try {
-      await deleteAuthSession();
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        console.error('[AuthContext] Gagal signOut dari Supabase:', error);
+      }
     } catch (error) {
-      console.error('[AuthContext] Gagal menghapus sesi dari storage:', error);
+      console.error('[AuthContext] Terjadi kesalahan saat signOut:', error);
     } finally {
       clearAuthState();
     }
@@ -233,17 +230,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Pemantauan lifecycle aplikasi terpusat (foreground <-> background) tanpa listener ganda
   const handleForeground = useCallback(async () => {
+    if (isClientRuntime()) {
+      supabase.auth.startAutoRefresh().catch(() => {});
+    }
     await refreshSession();
     if (isMountedRef.current) {
       setForegroundTick((prev) => prev + 1);
     }
   }, [refreshSession]);
 
+  const handleBackground = useCallback(() => {
+    if (isClientRuntime()) {
+      supabase.auth.stopAutoRefresh().catch(() => {});
+    }
+  }, []);
+
   const { appState } = useAppLifecycle({
     onForeground: handleForeground,
+    onBackground: handleBackground,
   });
 
-  const isAuthenticated = Boolean(user && token && session?.isLoggedIn === true);
+  const isAuthenticated = Boolean(user && token && session);
 
   const value = useMemo<AuthContextValue>(
     () => ({

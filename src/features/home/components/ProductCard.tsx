@@ -48,7 +48,13 @@ export function ProductCard({
     >
       {/* Gambar Produk */}
       <View style={styles.cardImageContainer}>
-        <Image source={{ uri: product.image }} style={styles.cardImage} />
+        {product.image ? (
+          <Image source={{ uri: product.image }} style={styles.cardImage} />
+        ) : (
+          <View style={styles.emptyImagePlaceholder}>
+            <Text style={styles.emptyImageText}>Tidak ada foto</Text>
+          </View>
+        )}
         {/* Accent Red Badge jika ada Promo/Highlight */}
         {product.tag && (
           <View style={styles.accentBadge}>
@@ -112,6 +118,16 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     resizeMode: 'cover',
+  },
+  emptyImagePlaceholder: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyImageText: {
+    fontSize: 11,
+    color: COLORS.mutedText,
   },
   accentBadge: {
     position: 'absolute',
