@@ -1,5 +1,4 @@
 import { createClient, type SupportedStorage } from '@supabase/supabase-js';
-import 'expo-sqlite/localStorage/install';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
 const supabasePublishableKey =
@@ -17,12 +16,6 @@ if (!supabasePublishableKey) {
     );
 }
 
-/**
- * Mengambil instance localStorage secara aman:
- * - Android/iOS: disediakan oleh `expo-sqlite/localStorage/install` (SQLiteStorage).
- * - Web Browser: menggunakan `window.localStorage`.
- * - Web SSR / Static Export: mengembalikan `null` agar tidak melempar ReferenceError.
- */
 function getAvailableStorage(): Storage | null {
     try {
         if (
