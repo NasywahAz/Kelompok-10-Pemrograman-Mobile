@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Platform } from 'react-native';
-import { useAuth } from '../context/AuthContext';
-import { getAuthSession } from '../utils/authStorage';
+import { useAuth } from '../../../contexts/AuthContext';
+import { getAuthSession } from '../../../services/storage/secureStorage';
 import {
   registerForPushNotificationsAsync,
   sendPushTokenToBackend,
   RegisterPushTokenResult,
-} from '../utils/notification';
+} from '../../../services/notifications/notificationHandler';
 
 export interface UsePushNotificationsResult {
   expoPushToken: string | null;

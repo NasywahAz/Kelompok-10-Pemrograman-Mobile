@@ -13,8 +13,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { useAuth } from '../context/AuthContext';
-import { getApiBaseUrl } from '../constants/api';
+import { useAuth } from '../contexts/AuthContext';
+import { getApiBaseUrl } from '../services/api/apiConfig';
 import { COLORS } from '../constants/colors';
 
 export default function RegisterScreen() {

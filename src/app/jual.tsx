@@ -19,10 +19,10 @@ import { BottomNav } from "../components/common/BottomNav";
 import { LocationMap } from "../components/location/LocationMap";
 import { CATEGORIES } from "../constants/categories";
 import { COLORS } from "../constants/colors";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../contexts/AuthContext";
 import type { ProductLocation } from "../types/location";
 import { formatRupiah } from "../utils/format";
-import { getCurrentProductLocation } from "../utils/location";
+import { getCurrentProductLocation } from "../services/location/locationService";
 
 const CONDITIONS = [
   "Bekas - Seperti Baru",

@@ -1,5 +1,5 @@
 import * as Location from "expo-location";
-import { ProductLocation } from "../types/location";
+import { ProductLocation } from "../../types/location";
 
 export type CurrentLocationResult =
   | { success: true; data: ProductLocation }

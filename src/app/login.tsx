@@ -18,10 +18,10 @@ import {
   AuthSession,
   deleteAuthSession,
   getAuthSession,
-} from '../utils/authStorage';
-import { useAuth } from '../context/AuthContext';
-import { registerDeviceWithBackend } from '../utils/notification';
-import { getApiBaseUrl } from '../constants/api';
+} from '../services/storage/secureStorage';
+import { useAuth } from '../contexts/AuthContext';
+import { registerDeviceWithBackend } from '../services/notifications/notificationHandler';
+import { getApiBaseUrl } from '../services/api/apiConfig';
 import { COLORS } from '../constants/colors';
 
 // Re-export untuk kompatibilitas jika dipanggil modul lain

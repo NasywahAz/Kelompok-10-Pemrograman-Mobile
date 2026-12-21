@@ -8,15 +8,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, router } from 'expo-router';
-import { getAuthToken } from '../utils/authStorage';
-import { useAuth } from '../context/AuthContext';
-import { getApiBaseUrl } from '../constants/api';
+import { getAuthToken } from '../services/storage/secureStorage';
+import { useAuth } from '../contexts/AuthContext';
+import { getApiBaseUrl } from '../services/api/apiConfig';
 import { COLORS } from '../constants/colors';
 import { BottomNav } from '../components/common/BottomNav';
-import { ProfileTopBar } from '../components/profile/ProfileTopBar';
-import { ProfileUserCard } from '../components/profile/ProfileUserCard';
-import { ProfileMenuSection } from '../components/profile/ProfileMenuSection';
-import { ProfileLogoutButton } from '../components/profile/ProfileLogoutButton';
+import { ProfileTopBar } from '../features/profile/components/ProfileTopBar';
+import { ProfileUserCard } from '../features/profile/components/ProfileUserCard';
+import { ProfileMenuSection } from '../features/profile/components/ProfileMenuSection';
+import { ProfileLogoutButton } from '../features/profile/components/ProfileLogoutButton';
 
 
 export default function ProfilScreen() {

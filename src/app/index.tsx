@@ -15,22 +15,22 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BottomNav } from "../components/common/BottomNav";
 import { OfflineBanner } from "../components/common/OfflineBanner";
-import { CategorySection } from "../components/home/CategorySection";
-import { HomeTopBar } from "../components/home/HomeTopBar";
-import { ProductCard } from "../components/home/ProductCard";
+import { CategorySection } from "../features/home/components/CategorySection";
+import { HomeTopBar } from "../features/home/components/HomeTopBar";
+import { ProductCard } from "../features/home/components/ProductCard";
 import { COLORS } from "../constants/colors";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../contexts/AuthContext";
 import { Product, RawProductPayload } from "../types/product";
-import { fetchPrelovedProducts } from "../utils/api";
+import { fetchPrelovedProducts } from "../services/api/apiClient";
 import { formatRupiah } from "../utils/format";
-import { usePushNotifications } from "../hooks/usePushNotifications";
+import { usePushNotifications } from "../features/notifications/hooks/usePushNotifications";
 
 // Re-export untuk kompatibilitas
 export type { Product, RawProductPayload };
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
-// REST API Endpoint: GET /api/products (via src/utils/api.ts)
+// REST API Endpoint: GET /api/products (via src/services/api/apiClient.ts)
 const FOREGROUND_REFRESH_COOLDOWN_MS = 3000;
 
 export default function HomeScreen() {

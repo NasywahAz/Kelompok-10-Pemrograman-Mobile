@@ -9,9 +9,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { COLORS } from '../../constants/colors';
-import { Product } from '../../types/product';
-import { formatRupiah } from '../../utils/format';
+import { COLORS } from '../../../constants/colors';
+import { Product } from '../../../types/product';
+import { formatRupiah } from '../../../utils/format';
 
 export interface ProductCardProps {
   product: Product;

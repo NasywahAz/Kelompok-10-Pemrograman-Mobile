@@ -5,8 +5,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { COLORS } from '../../constants/colors';
-import { ProfileNavIcon } from '../common/BottomNav';
+import { COLORS } from '../../../constants/colors';
+import { ProfileNavIcon } from '../../../components/common/BottomNav';
 
 export type SettingIconType =
   | 'profile'

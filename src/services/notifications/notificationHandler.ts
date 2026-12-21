@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
-import { API_REGISTER_PUSH_TOKEN_URL } from '../constants/api';
+import { API_REGISTER_PUSH_TOKEN_URL } from '../api/endpoints';
 
 export interface RegisterPushTokenResult {
   success: boolean;

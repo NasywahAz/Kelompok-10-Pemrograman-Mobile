@@ -1,5 +1,5 @@
-import { API_PRODUCTS_URL } from '../constants/api';
-import { Product, RawProductPayload } from '../types/product';
+import { API_PRODUCTS_URL } from './endpoints';
+import { Product, RawProductPayload } from '../../types/product';
 
 export interface FetchProductsResult {
   success: boolean;

@@ -14,7 +14,7 @@ import {
   getAuthSession,
   getRegisteredUser,
   saveAuthSession,
-} from '../utils/authStorage';
+} from '../services/storage/secureStorage';
 import { useAppLifecycle } from '../hooks/useAppLifecycle';
 
 export interface AuthUser {

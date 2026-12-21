@@ -7,8 +7,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { CATEGORIES } from '../../constants/categories';
-import { COLORS } from '../../constants/colors';
+import { CATEGORIES } from '../../../constants/categories';
+import { COLORS } from '../../../constants/colors';
 
 export interface CategorySectionProps {
   selectedCategory: string | null;

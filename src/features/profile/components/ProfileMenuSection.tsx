@@ -1,6 +1,6 @@
 import React from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { COLORS } from '../../constants/colors';
+import { COLORS } from '../../../constants/colors';
 import { ProfileMenuItem, ProfileMenuItemProps } from './ProfileMenuItem';
 
 export interface ProfileMenuSectionProps {
