@@ -140,7 +140,16 @@ function getFriendlyProductsErrorMessage(error: {
     return 'Akses data produk ditolak. Pastikan Anda sudah masuk dengan akun yang aktif.';
   }
 
-  return error.message?.trim() || 'Gagal memuat produk dari Supabase.';
+  if (
+    message.includes('supabase') ||
+    message.includes('pgrst') ||
+    message.includes('invalid json') ||
+    message.includes('unexpected token')
+  ) {
+    return 'Gagal memuat produk. Silakan coba lagi.';
+  }
+
+  return 'Gagal memuat produk. Silakan coba lagi.';
 }
 
 /**

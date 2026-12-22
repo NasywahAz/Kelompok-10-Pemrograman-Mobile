@@ -6,11 +6,13 @@ import {
   sendConversationMessage,
 } from "../services/conversationService";
 import type { ChatMessage, ConversationThread } from "../types";
+import { sanitizeUserError } from "../../../utils/errorMessages";
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : "Terjadi kesalahan saat memuat percakapan.";
+  return sanitizeUserError(
+    error,
+    "Terjadi kesalahan saat memuat percakapan.",
+  );
 }
 
 function mergeMessages(

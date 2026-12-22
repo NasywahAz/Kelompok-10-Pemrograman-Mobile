@@ -23,6 +23,7 @@ import {
 import { uploadProductImage, removeProductImages } from "../../../services/media/imageUpload";
 import { validateImageAsset } from "../../../services/media/imageValidation";
 import type { Product, ProductImage } from "../../../types/product";
+import { sanitizeUserError } from "../../../utils/errorMessages";
 
 interface SellFormState {
   name: string;
@@ -119,18 +120,10 @@ function validateSellProductForm(
 }
 
 function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof error.message === "string"
-  ) {
-    return error.message;
-  }
-  return "Terjadi kesalahan yang tidak diketahui.";
+  return sanitizeUserError(
+    error,
+    "Terjadi kesalahan saat memproses barang. Silakan coba lagi.",
+  );
 }
 
 async function cleanupStorage(paths: string[], context: string): Promise<string[]> {

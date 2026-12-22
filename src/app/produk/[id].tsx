@@ -18,17 +18,19 @@ import {
 import type { Product } from "../../types/product";
 import { OfflineBanner } from "../../components/common/OfflineBanner";
 import { useNetworkStatus } from "../../hooks/useNetworkStatus";
+import { sanitizeUserError } from "../../utils/errorMessages";
 
 type DetailLoadState = "loading" | "ready" | "empty" | "error";
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : "Terjadi kesalahan saat memuat detail produk.";
+  return sanitizeUserError(
+    error,
+    "Terjadi kesalahan saat memuat detail produk.",
+  );
 }
 
 export default function ProductDetailRoute() {
-  const { isOffline, isChecking } = useNetworkStatus();
+  const { isOffline, isChecking, reconnectVersion } = useNetworkStatus();
   const { id: routeId } = useLocalSearchParams<{ id?: string | string[] }>();
   const productId = Array.isArray(routeId) ? routeId[0] : routeId;
   const { isAuthenticated, isHydrated } = useAuth();
@@ -102,7 +104,14 @@ export default function ProductDetailRoute() {
     return () => {
       isCurrentRequest = false;
     };
-  }, [isAuthenticated, isHydrated, productId, queryKey, retryCount]);
+  }, [
+    isAuthenticated,
+    isHydrated,
+    productId,
+    queryKey,
+    retryCount,
+    reconnectVersion,
+  ]);
 
   const handleStartChat = useCallback(async () => {
     if (
@@ -149,6 +158,7 @@ export default function ProductDetailRoute() {
     setLoadState("loading");
     setRetryCount((count) => count + 1);
   };
+
 
   if (!productId) {
     return (

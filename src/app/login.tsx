@@ -45,7 +45,7 @@ function getFriendlyLoginErrorMessage(error: { message?: string; status?: number
     return 'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi internet Anda.';
   }
 
-  return error.message?.trim() || 'Gagal masuk ke akun. Silakan coba lagi.';
+  return 'Gagal masuk ke akun. Periksa email dan password Anda, lalu coba lagi.';
 }
 
 export default function LoginScreen() {

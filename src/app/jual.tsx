@@ -1,6 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, router } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import {
   ActivityIndicator,
@@ -36,7 +36,7 @@ import { getCurrentProductLocation } from "../services/location/locationService"
 
 export default function JualScreen() {
   const { isAuthenticated, isHydrated } = useAuth();
-  const { isOffline, isChecking } = useNetworkStatus();
+  const { isOffline, isChecking, reconnectVersion } = useNetworkStatus();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const productsSectionOffset = useRef(0);
   const detailsSectionOffset = useRef(0);
@@ -88,6 +88,12 @@ export default function JualScreen() {
     fields: SellValidationField[];
     messages: string[];
   } | null>(null);
+
+  useEffect(() => {
+    if (reconnectVersion > 0 && !isOffline) {
+      void loadProducts();
+    }
+  }, [reconnectVersion, isOffline, loadProducts]);
 
   const reportError = (error: unknown) => {
     const message =

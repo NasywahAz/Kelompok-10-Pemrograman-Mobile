@@ -3,6 +3,7 @@ import {
   getConversationSummaries,
 } from "../services/conversationService";
 import type { ConversationSummary } from "../types";
+import { sanitizeUserError } from "../../../utils/errorMessages";
 
 function sameMessage(
   left: ConversationSummary["lastMessage"],
@@ -41,9 +42,10 @@ function preserveUnchangedSummaries(
 }
 
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : "Terjadi kesalahan saat memuat percakapan.";
+  return sanitizeUserError(
+    error,
+    "Terjadi kesalahan saat memuat percakapan.",
+  );
 }
 
 export function useConversations() {

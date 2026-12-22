@@ -25,6 +25,7 @@ export function OfflineBanner({
 
   return (
     <View style={styles.offlineBanner}>
+      <Text style={styles.offlineIcon}>⌁</Text>
       <Text style={styles.offlineBannerText}>
         {isChecking ? 'Memeriksa koneksi internet...' : message}
       </Text>
@@ -57,6 +58,11 @@ const styles = StyleSheet.create({
     color: '#856404',
     fontWeight: '500',
     textAlign: 'center',
+  },
+  offlineIcon: {
+    marginRight: 7,
+    fontSize: 16,
+    color: '#856404',
   },
   retryButton: {
     marginLeft: 10,
