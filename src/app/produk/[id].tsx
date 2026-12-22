@@ -127,6 +127,7 @@ export default function ProductDetailRoute() {
         pathname: "/chat/[id]",
         params: {
           id: conversationId,
+          productId: product.id,
           productName: product.name,
           sellerName: product.seller?.name ?? "Penjual",
         },

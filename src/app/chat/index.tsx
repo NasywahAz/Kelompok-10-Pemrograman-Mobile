@@ -1,0 +1,224 @@
+import { Redirect, router, useFocusEffect } from "expo-router";
+import { useCallback } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { BottomNav } from "../../components/common/BottomNav";
+import { COLORS } from "../../constants/colors";
+import { useAuth } from "../../contexts/AuthContext";
+import { ConversationListItem } from "../../features/chat/components/ConversationListItem";
+import { useConversations } from "../../features/chat/hooks/useConversations";
+
+const CONVERSATION_POLL_INTERVAL_MS = 15000;
+
+export default function ChatListRoute() {
+  const { isAuthenticated, isHydrated } = useAuth();
+  const {
+    conversations,
+    currentProfileId,
+    isLoading,
+    isRefreshing,
+    error,
+    refresh,
+  } = useConversations();
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isAuthenticated) {
+        return undefined;
+      }
+
+      void refresh();
+      const interval = setInterval(() => {
+        void refresh();
+      }, CONVERSATION_POLL_INTERVAL_MS);
+      return () => clearInterval(interval);
+    }, [isAuthenticated, refresh]),
+  );
+
+  if (!isHydrated) {
+    return (
+      <SafeAreaView style={styles.stateScreen}>
+        <ActivityIndicator size="large" color={COLORS.primaryGreen} />
+      </SafeAreaView>
+    );
+  }
+  if (!isAuthenticated) {
+    return <Redirect href="/login" />;
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Pesan</Text>
+        <Text style={styles.subtitle}>Percakapan dengan penjual dan pembeli</Text>
+      </View>
+      {error && conversations.length > 0 ? (
+        <View style={styles.inlineError}>
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity onPress={() => void refresh()}>
+            <Text style={styles.retryText}>Coba lagi</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+      <FlatList
+        data={conversations}
+        keyExtractor={(conversation) => conversation.id}
+        renderItem={({ item }) => (
+          <ConversationListItem
+            conversation={item}
+            currentProfileId={currentProfileId ?? ""}
+            onPress={() =>
+              router.push({
+                pathname: "/chat/[id]",
+                params: { id: item.id },
+              })
+            }
+          />
+        )}
+        contentContainerStyle={[
+          styles.listContent,
+          conversations.length === 0 && styles.emptyListContent,
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => void refresh()}
+            tintColor={COLORS.primaryGreen}
+            colors={[COLORS.primaryGreen]}
+          />
+        }
+        ListEmptyComponent={
+          isLoading ? (
+            <View style={styles.stateContent}>
+              <ActivityIndicator size="large" color={COLORS.primaryGreen} />
+              <Text style={styles.stateText}>Memuat percakapan...</Text>
+            </View>
+          ) : error ? (
+            <View style={styles.stateContent}>
+              <Text style={styles.errorTitle}>Percakapan gagal dimuat</Text>
+              <Text style={styles.stateText}>{error}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={styles.retryButton}
+                onPress={() => void refresh()}
+              >
+                <Text style={styles.retryButtonText}>Coba lagi</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.stateContent}>
+              <Text style={styles.emptyTitle}>Belum ada percakapan</Text>
+              <Text style={styles.stateText}>
+                Mulai chat melalui halaman detail barang untuk berdiskusi
+                dengan penjual.
+              </Text>
+            </View>
+          )
+        }
+      />
+      <BottomNav activeTab="Chat" />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  stateScreen: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.background,
+  },
+  header: {
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 14,
+    backgroundColor: COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  title: {
+    color: COLORS.darkText,
+    fontSize: 24,
+    fontWeight: "800",
+  },
+  subtitle: {
+    marginTop: 4,
+    color: COLORS.mutedText,
+    fontSize: 13,
+  },
+  inlineError: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: "#FDEDEC",
+  },
+  errorText: {
+    flex: 1,
+    color: COLORS.accentRed,
+    fontSize: 12,
+  },
+  retryText: {
+    color: COLORS.primaryGreen,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  listContent: {
+    flexGrow: 1,
+    paddingBottom: 10,
+  },
+  emptyListContent: {
+    justifyContent: "center",
+  },
+  stateContent: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    paddingHorizontal: 30,
+    paddingVertical: 48,
+  },
+  emptyTitle: {
+    color: COLORS.darkText,
+    fontSize: 18,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  errorTitle: {
+    color: COLORS.accentRed,
+    fontSize: 18,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  stateText: {
+    color: COLORS.mutedText,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: "center",
+  },
+  retryButton: {
+    minHeight: 42,
+    justifyContent: "center",
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    backgroundColor: COLORS.lightGreen,
+  },
+  retryButtonText: {
+    color: COLORS.primaryGreen,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+});

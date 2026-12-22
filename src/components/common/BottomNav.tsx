@@ -179,6 +179,11 @@ export function BottomNav({ activeTab, onTabPress }: BottomNavProps) {
       return;
     }
 
+    if (tab === 'Chat') {
+      router.push('../chat');
+      return;
+    }
+
     Alert.alert('Info', `Fitur ${tab} akan tersedia pada tahap berikutnya.`);
   };
 

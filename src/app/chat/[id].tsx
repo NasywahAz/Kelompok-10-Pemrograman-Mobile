@@ -1,27 +1,82 @@
-import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS } from "../../constants/colors";
 import { useAuth } from "../../contexts/AuthContext";
+import { ChatAvatar } from "../../features/chat/components/ChatAvatar";
+import { ChatMessageBubble } from "../../features/chat/components/ChatMessageBubble";
+import { useConversationThread } from "../../features/chat/hooks/useConversationThread";
+
+const MESSAGE_POLL_INTERVAL_MS = 8000;
+
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
 
 export default function ConversationRoute() {
-  const {
-    id: routeId,
-    productName: routeProductName,
-    sellerName: routeSellerName,
-  } = useLocalSearchParams<{
+  const params = useLocalSearchParams<{
     id?: string | string[];
-    productName?: string | string[];
-    sellerName?: string | string[];
+    productId?: string | string[];
   }>();
-  const conversationId = Array.isArray(routeId) ? routeId[0] : routeId;
-  const productName = Array.isArray(routeProductName)
-    ? routeProductName[0]
-    : routeProductName;
-  const sellerName = Array.isArray(routeSellerName)
-    ? routeSellerName[0]
-    : routeSellerName;
+  const conversationId = firstParam(params.id);
+  const productId = firstParam(params.productId);
   const { isAuthenticated, isHydrated } = useAuth();
+  const {
+    thread,
+    isLoading,
+    isRefreshing,
+    isSending,
+    error,
+    refresh,
+    sendMessage,
+  } = useConversationThread(conversationId ?? "", productId);
+  const [draft, setDraft] = useState("");
+  const listRef = useRef<FlatList>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isAuthenticated || !conversationId) {
+        return undefined;
+      }
+
+      void refresh();
+      const interval = setInterval(() => {
+        void refresh();
+      }, MESSAGE_POLL_INTERVAL_MS);
+      return () => clearInterval(interval);
+    }, [conversationId, isAuthenticated, refresh]),
+  );
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("..");
+    }
+  };
+
+  const handleSend = async () => {
+    const body = draft.trim();
+    if (!body || isSending) {
+      return;
+    }
+
+    const sent = await sendMessage(body);
+    if (sent && draft.trim() === body) {
+      setDraft("");
+    }
+  };
 
   if (!isHydrated) {
     return (
@@ -33,43 +88,157 @@ export default function ConversationRoute() {
   if (!isAuthenticated) {
     return <Redirect href="/login" />;
   }
-
-  return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.page}>
+  if (!conversationId) {
+    return (
+      <SafeAreaView style={styles.stateScreen}>
+        <Text style={styles.stateTitle}>Percakapan tidak tersedia</Text>
+        <Text style={styles.stateText}>ID percakapan tidak ditemukan.</Text>
+        <TouchableOpacity style={styles.retryButton} onPress={handleBack}>
+          <Text style={styles.retryButtonText}>Kembali</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+  if (isLoading && !thread) {
+    return (
+      <SafeAreaView style={styles.stateScreen}>
+        <ActivityIndicator size="large" color={COLORS.primaryGreen} />
+        <Text style={styles.stateText}>Memuat percakapan...</Text>
+      </SafeAreaView>
+    );
+  }
+  if (!thread) {
+    return (
+      <SafeAreaView style={styles.stateScreen}>
+        <Text style={styles.stateTitle}>Percakapan gagal dimuat</Text>
+        <Text style={styles.stateText}>
+          {error ?? "Terjadi kesalahan saat memuat percakapan."}
+        </Text>
         <TouchableOpacity
           accessibilityRole="button"
-          style={styles.backButton}
-          onPress={() => router.back()}
+          style={styles.retryButton}
+          onPress={() => void refresh()}
         >
-          <Text style={styles.backButtonText}>‹  Kembali</Text>
+          <Text style={styles.retryButtonText}>Coba lagi</Text>
         </TouchableOpacity>
-        {conversationId ? (
-          <View style={styles.conversationCard}>
-            <View style={styles.conversationIcon}>
-              <Text style={styles.conversationIconText}>✉</Text>
+        <TouchableOpacity onPress={handleBack}>
+          <Text style={styles.backLink}>Kembali</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+      <KeyboardAvoidingView
+        style={styles.keyboardView}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 8 : 0}
+      >
+        <View style={styles.header}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Kembali ke daftar chat"
+            style={styles.backButton}
+            onPress={handleBack}
+          >
+            <Text style={styles.backIcon}>‹</Text>
+          </TouchableOpacity>
+          <ChatAvatar profile={thread.partner} size={42} />
+          <View style={styles.headerProfile}>
+            <Text style={styles.partnerName} numberOfLines={1}>
+              {thread.partner.name}
+            </Text>
+            <Text style={styles.onlineLabel}>Percakapan PrelovedGo</Text>
+          </View>
+          {isRefreshing ? (
+            <ActivityIndicator size="small" color={COLORS.primaryGreen} />
+          ) : null}
+        </View>
+
+        {thread.products.length > 0 ? (
+          <View style={styles.productContext}>
+            <Text style={styles.productContextLabel}>Tentang barang</Text>
+            {thread.products.map((product) => (
+              <Text
+                key={product.id}
+                style={[
+                  styles.productContextName,
+                  thread.activeProduct?.id === product.id &&
+                    styles.productContextActive,
+                ]}
+                numberOfLines={1}
+              >
+                {product.productName}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+
+        {error ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorText}>{error}</Text>
+            <TouchableOpacity onPress={() => void refresh()}>
+              <Text style={styles.retryLink}>Coba lagi</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        <FlatList
+          ref={listRef}
+          data={thread.messages}
+          keyExtractor={(message) => message.id}
+          renderItem={({ item }) => (
+            <ChatMessageBubble
+              message={item}
+              isOwn={item.senderId === thread.currentProfileId}
+            />
+          )}
+          contentContainerStyle={[
+            styles.messageList,
+            thread.messages.length === 0 && styles.emptyMessageList,
+          ]}
+          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+          ListEmptyComponent={
+            <View style={styles.emptyMessages}>
+              <Text style={styles.emptyTitle}>Belum ada pesan</Text>
+              <Text style={styles.stateText}>
+                Kirim pesan pertama untuk memulai percakapan.
+              </Text>
             </View>
-            <Text style={styles.title}>Percakapan disiapkan</Text>
-            <Text style={styles.context}>
-              {sellerName ? `Dengan ${sellerName}` : "Chat Penjual"}
-              {productName ? ` · ${productName}` : ""}
-            </Text>
-            <Text style={styles.message}>
-              Percakapan ini sudah terhubung dengan produk. Tampilan dan
-              pengiriman pesan belum tersedia dan akan dilanjutkan pada tahap
-              fitur Chat.
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.conversationCard}>
-            <Text style={styles.title}>Percakapan tidak tersedia</Text>
-            <Text style={styles.message}>
-              Informasi percakapan tidak lengkap. Kembali ke detail produk dan
-              coba lagi.
-            </Text>
-          </View>
-        )}
-      </View>
+          }
+        />
+
+        <View style={styles.composer}>
+          <TextInput
+            accessibilityLabel="Tulis pesan"
+            value={draft}
+            onChangeText={setDraft}
+            placeholder="Tulis pesan..."
+            placeholderTextColor={COLORS.mutedText}
+            multiline
+            style={styles.messageInput}
+            editable={!isSending}
+          />
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Kirim pesan"
+            disabled={!draft.trim() || isSending}
+            activeOpacity={0.8}
+            style={[
+              styles.sendButton,
+              (!draft.trim() || isSending) && styles.sendButtonDisabled,
+            ]}
+            onPress={() => void handleSend()}
+          >
+            {isSending ? (
+              <ActivityIndicator size="small" color={COLORS.white} />
+            ) : (
+              <Text style={styles.sendButtonText}>Kirim</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -79,66 +248,178 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  keyboardView: {
+    flex: 1,
+  },
   stateScreen: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    gap: 12,
+    padding: 28,
     backgroundColor: COLORS.background,
   },
-  page: {
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-    flex: 1,
-    paddingHorizontal: 20,
-  },
-  backButton: {
-    minHeight: 52,
-    justifyContent: "center",
-  },
-  backButtonText: {
-    color: COLORS.primaryGreen,
-    fontSize: 15,
-    fontWeight: "700",
-  },
-  conversationCard: {
-    alignItems: "center",
-    gap: 12,
-    marginTop: 42,
-    padding: 26,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 20,
-    backgroundColor: COLORS.white,
-  },
-  conversationIcon: {
-    width: 58,
-    height: 58,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 29,
-    backgroundColor: COLORS.lightGreen,
-  },
-  conversationIconText: {
-    color: COLORS.primaryGreen,
-    fontSize: 27,
-  },
-  title: {
+  stateTitle: {
     color: COLORS.darkText,
     fontSize: 20,
     fontWeight: "800",
     textAlign: "center",
   },
-  context: {
-    color: COLORS.primaryGreen,
-    fontSize: 14,
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  message: {
+  stateText: {
     color: COLORS.mutedText,
     fontSize: 14,
     lineHeight: 21,
     textAlign: "center",
+  },
+  retryButton: {
+    minHeight: 42,
+    justifyContent: "center",
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    backgroundColor: COLORS.lightGreen,
+  },
+  retryButtonText: {
+    color: COLORS.primaryGreen,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  backLink: {
+    color: COLORS.primaryGreen,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  header: {
+    minHeight: 68,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    backgroundColor: COLORS.white,
+  },
+  backButton: {
+    width: 34,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backIcon: {
+    color: COLORS.primaryGreen,
+    fontSize: 34,
+    lineHeight: 38,
+  },
+  headerProfile: {
+    flex: 1,
+    gap: 3,
+  },
+  partnerName: {
+    color: COLORS.darkText,
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  onlineLabel: {
+    color: COLORS.mutedText,
+    fontSize: 11,
+  },
+  productContext: {
+    gap: 5,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    backgroundColor: COLORS.white,
+  },
+  productContextLabel: {
+    color: COLORS.mutedText,
+    fontSize: 10,
+    fontWeight: "600",
+    textTransform: "uppercase",
+  },
+  productContextName: {
+    color: COLORS.darkText,
+    fontSize: 12,
+  },
+  productContextActive: {
+    color: COLORS.primaryGreen,
+    fontWeight: "700",
+  },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    backgroundColor: "#FDEDEC",
+  },
+  errorText: {
+    flex: 1,
+    color: COLORS.accentRed,
+    fontSize: 12,
+  },
+  retryLink: {
+    color: COLORS.primaryGreen,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  messageList: {
+    flexGrow: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  emptyMessageList: {
+    justifyContent: "center",
+  },
+  emptyMessages: {
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 20,
+  },
+  emptyTitle: {
+    color: COLORS.darkText,
+    fontSize: 16,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  composer: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    backgroundColor: COLORS.white,
+  },
+  messageInput: {
+    flex: 1,
+    maxHeight: 120,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingTop: 11,
+    paddingBottom: 9,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    color: COLORS.darkText,
+    backgroundColor: COLORS.background,
+    fontSize: 14,
+  },
+  sendButton: {
+    minWidth: 66,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    borderRadius: 22,
+    backgroundColor: COLORS.primaryGreen,
+  },
+  sendButtonDisabled: {
+    opacity: 0.55,
+  },
+  sendButtonText: {
+    color: COLORS.white,
+    fontSize: 13,
+    fontWeight: "800",
   },
 });
