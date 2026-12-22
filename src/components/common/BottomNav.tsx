@@ -1,6 +1,5 @@
 import { router } from 'expo-router';
 import {
-  Alert,
   Platform,
   StyleSheet,
   Text,
@@ -9,7 +8,7 @@ import {
 } from 'react-native';
 import { COLORS } from '../../constants/colors';
 
-export type BottomNavTab = 'Home' | 'Kategori' | 'Jual' | 'Chat' | 'Profil';
+export type BottomNavTab = 'Home' | 'Jual' | 'Chat' | 'Profil';
 
 export interface NavIconProps {
   active?: boolean;
@@ -53,23 +52,6 @@ export function HomeNavIcon({ active }: NavIconProps) {
             borderTopRightRadius: 1,
           }}
         />
-      </View>
-    </View>
-  );
-}
-
-// Icon Navigasi Kategori
-export function CategoryNavIcon({ active }: NavIconProps) {
-  const color = active ? COLORS.primaryGreen : COLORS.mutedText;
-  return (
-    <View style={{ width: 18, height: 18, justifyContent: 'space-between' }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <View style={{ width: 7.5, height: 7.5, borderRadius: 2, backgroundColor: color }} />
-        <View style={{ width: 7.5, height: 7.5, borderRadius: 2, backgroundColor: color }} />
-      </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <View style={{ width: 7.5, height: 7.5, borderRadius: 2, backgroundColor: color }} />
-        <View style={{ width: 7.5, height: 7.5, borderRadius: 2, backgroundColor: color }} />
       </View>
     </View>
   );
@@ -184,7 +166,6 @@ export function BottomNav({ activeTab, onTabPress }: BottomNavProps) {
       return;
     }
 
-    Alert.alert('Info', `Fitur ${tab} akan tersedia pada tahap berikutnya.`);
   };
 
   return (
@@ -197,17 +178,6 @@ export function BottomNav({ activeTab, onTabPress }: BottomNavProps) {
         <HomeNavIcon active={activeTab === 'Home'} />
         <Text style={[styles.navLabel, activeTab === 'Home' && styles.navLabelActive]}>
           Home
-        </Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.navItem}
-        activeOpacity={0.7}
-        onPress={() => handlePress('Kategori')}
-      >
-        <CategoryNavIcon active={activeTab === 'Kategori'} />
-        <Text style={[styles.navLabel, activeTab === 'Kategori' && styles.navLabelActive]}>
-          Kategori
         </Text>
       </TouchableOpacity>
 
