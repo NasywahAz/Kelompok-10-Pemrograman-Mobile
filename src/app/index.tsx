@@ -23,7 +23,6 @@ import { COLORS } from "../constants/colors";
 import { useAuth } from "../contexts/AuthContext";
 import { Product, RawProductPayload } from "../types/product";
 import { fetchPrelovedProducts } from "../services/api/apiClient";
-import { formatRupiah } from "../utils/format";
 import { usePushNotifications } from "../features/notifications/hooks/usePushNotifications";
 
 // Re-export untuk kompatibilitas
@@ -315,19 +314,12 @@ export default function HomeScreen() {
                   key={item.id}
                   product={item}
                   cardWidth={cardWidth}
-                  onPress={(product) => {
-                    const productId = String(product.id);
-                    const sellerLine = product.seller
-                      ? `\nPenjual: ${product.seller.name}`
-                      : "";
-                    const descriptionLine = product.description
-                      ? `\n\n${product.description}`
-                      : "";
-                    Alert.alert(
-                      product.name,
-                      `ID: ${productId}\nHarga: ${formatRupiah(product.price)}\nLokasi: ${product.location}\nKondisi: ${product.condition}${sellerLine}${descriptionLine}`,
-                    );
-                  }}
+                  onPress={(product) =>
+                    router.push({
+                      pathname: "/produk/[id]",
+                      params: { id: product.id },
+                    })
+                  }
                 />
               ))}
             </View>

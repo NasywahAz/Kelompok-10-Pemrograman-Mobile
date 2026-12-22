@@ -12,6 +12,8 @@ export default function RootLayout() {
         <Stack.Screen name="register" />
         <Stack.Screen name="profil" />
         <Stack.Screen name="jual" />
+        <Stack.Screen name="produk/[id]" />
+        <Stack.Screen name="chat/[id]" />
       </Stack>
     </AuthProvider>
   );

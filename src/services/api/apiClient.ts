@@ -66,7 +66,7 @@ function mapProductSeller(
   };
 }
 
-function mapSupabaseProductToUi(item: RawProductPayload): Product {
+export function mapSupabaseProductToUi(item: RawProductPayload): Product {
   const images = mapProductImages(item.product_images);
   const primaryImage = images.find((img) => img.position === 1) ?? images[0];
   const seller = mapProductSeller(item.profiles);
