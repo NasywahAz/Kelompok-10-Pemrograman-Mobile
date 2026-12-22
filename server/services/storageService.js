@@ -1,8 +1,11 @@
 const fs = require("fs");
+const path = require("path");
+const { randomUUID } = require("crypto");
 const {
   DATA_DIR,
   USERS_FILE_PATH,
   REVOKED_TOKENS_FILE_PATH,
+  PUSH_TOKENS_LEGACY_FILE_PATH,
   PUSH_TOKENS_FILE_PATH,
 } = require("../config/config");
 
@@ -19,14 +22,6 @@ function initStorage() {
   if (!fs.existsSync(REVOKED_TOKENS_FILE_PATH)) {
     fs.writeFileSync(
       REVOKED_TOKENS_FILE_PATH,
-      JSON.stringify([], null, 2),
-      "utf8",
-    );
-  }
-
-  if (!fs.existsSync(PUSH_TOKENS_FILE_PATH)) {
-    fs.writeFileSync(
-      PUSH_TOKENS_FILE_PATH,
       JSON.stringify([], null, 2),
       "utf8",
     );
@@ -126,36 +121,104 @@ function revokeToken(token, user) {
   }
 }
 
-// Membaca daftar Expo Push Token
-function readPushTokens() {
-  initStorage();
-
-  try {
-    const rawData = fs.readFileSync(PUSH_TOKENS_FILE_PATH, "utf8");
-
-    return JSON.parse(rawData);
-  } catch (error) {
-    console.error("[Storage Error] Gagal membaca push_tokens.json:", error);
-
-    return [];
+function validatePushTokenRecords(records) {
+  if (!Array.isArray(records)) {
+    throw new Error("Push token storage must contain a JSON array.");
   }
+
+  for (const record of records) {
+    if (
+      !record ||
+      typeof record.userId !== "string" ||
+      typeof record.token !== "string"
+    ) {
+      throw new Error("Push token storage contains an invalid record.");
+    }
+  }
+
+  return records;
 }
 
-// Menyimpan daftar Expo Push Token
-function writePushTokens(tokens) {
-  initStorage();
+function ensurePrivatePushTokenDirectory() {
+  const directory = path.dirname(PUSH_TOKENS_FILE_PATH);
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+}
 
+function writePushTokenFile(tokens) {
+  validatePushTokenRecords(tokens);
+  ensurePrivatePushTokenDirectory();
+  const temporaryPath = `${PUSH_TOKENS_FILE_PATH}.${process.pid}.${randomUUID()}.tmp`;
+  let fileDescriptor;
   try {
+    fileDescriptor = fs.openSync(temporaryPath, "wx", 0o600);
     fs.writeFileSync(
-      PUSH_TOKENS_FILE_PATH,
+      fileDescriptor,
       JSON.stringify(tokens, null, 2),
       "utf8",
     );
+    fs.fsyncSync(fileDescriptor);
+    fs.closeSync(fileDescriptor);
+    fileDescriptor = undefined;
+    fs.renameSync(temporaryPath, PUSH_TOKENS_FILE_PATH);
+    if (process.platform !== "win32") {
+      fs.chmodSync(PUSH_TOKENS_FILE_PATH, 0o600);
+    }
   } catch (error) {
-    console.error("[Storage Error] Gagal menulis push_tokens.json:", error);
-
+    if (fileDescriptor !== undefined) {
+      fs.closeSync(fileDescriptor);
+    }
+    if (fs.existsSync(temporaryPath)) {
+      fs.unlinkSync(temporaryPath);
+    }
     throw error;
   }
+}
+
+function readPushTokenFile(filePath) {
+  let records;
+  try {
+    records = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    throw new Error("Unable to read or parse push token storage.");
+  }
+
+  return validatePushTokenRecords(records);
+}
+
+function initPushTokenStorage() {
+  if (
+    path.resolve(PUSH_TOKENS_FILE_PATH) ===
+    path.resolve(PUSH_TOKENS_LEGACY_FILE_PATH)
+  ) {
+    throw new Error(
+      "PUSH_TOKENS_FILE_PATH must not point to the tracked legacy token file.",
+    );
+  }
+
+  ensurePrivatePushTokenDirectory();
+  if (fs.existsSync(PUSH_TOKENS_FILE_PATH)) {
+    if (process.platform !== "win32") {
+      fs.chmodSync(PUSH_TOKENS_FILE_PATH, 0o600);
+    }
+    return;
+  }
+
+  const legacyRecords = fs.existsSync(PUSH_TOKENS_LEGACY_FILE_PATH)
+    ? readPushTokenFile(PUSH_TOKENS_LEGACY_FILE_PATH)
+    : [];
+  writePushTokenFile(legacyRecords);
+}
+
+// Membaca daftar Expo Push Token dari file runtime yang tidak dilacak Git.
+function readPushTokens() {
+  initPushTokenStorage();
+  return readPushTokenFile(PUSH_TOKENS_FILE_PATH);
+}
+
+// Menulis secara atomik agar kegagalan tidak mengosongkan file token.
+function writePushTokens(tokens) {
+  initPushTokenStorage();
+  writePushTokenFile(tokens);
 }
 
 // Mendaftarkan Expo Push Token milik pengguna

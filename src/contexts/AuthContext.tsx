@@ -11,6 +11,7 @@ import { AppStateStatus, Platform } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../services/supabase/supabaseClient';
 import { deleteAuthSession } from '../services/storage/secureStorage';
+import { unregisterPushTokensForUser } from '../services/notifications/notificationHandler';
 import { useAppLifecycle } from '../hooks/useAppLifecycle';
 
 export interface AuthUser {
@@ -25,6 +26,10 @@ export type AuthSession = Session & {
   token: string;
 };
 
+export interface SignOutResult {
+  pushTokenCleanupFailed: boolean;
+}
+
 export interface AuthContextValue {
   user: AuthUser | null;
   session: AuthSession | null;
@@ -34,7 +39,7 @@ export interface AuthContextValue {
   appState: AppStateStatus;
   foregroundTick: number;
   signIn: (supabaseSession: Session | null) => Promise<void>;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<SignOutResult>;
   refreshSession: () => Promise<AuthSession | null>;
 }
 
@@ -234,8 +239,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   /**
    * Menghapus sesi melalui Supabase Auth dan mengosongkan global state.
    */
-  const signOut = useCallback(async (): Promise<void> => {
+  const signOut = useCallback(async (): Promise<SignOutResult> => {
     authStateRevisionRef.current += 1;
+    const sessionToEnd = currentSessionRef.current;
+    let pushTokenCleanupFailed = false;
+
+    if (sessionToEnd) {
+      try {
+        const result = await unregisterPushTokensForUser(
+          sessionToEnd.access_token,
+          sessionToEnd.user.id,
+        );
+        pushTokenCleanupFailed = !result.success;
+      } catch {
+        pushTokenCleanupFailed = true;
+      }
+
+      if (pushTokenCleanupFailed) {
+        console.warn(
+          '[AuthContext] Push-token cleanup was deferred; logout will continue.',
+        );
+      }
+    }
+
     const results = await Promise.allSettled([
       (async () => {
         const { error } = await supabase.auth.signOut({ scope: 'local' });
@@ -256,6 +282,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         'Tidak dapat memastikan seluruh sesi lokal terhapus. Silakan coba lagi.',
       );
     }
+    return { pushTokenCleanupFailed };
   }, []);
 
   // Pemantauan lifecycle aplikasi terpusat (foreground <-> background) tanpa listener ganda

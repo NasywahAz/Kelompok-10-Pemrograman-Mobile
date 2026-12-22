@@ -8,6 +8,12 @@ import React, {
   useState,
 } from 'react';
 import { OfflineModal } from '../components/common/OfflineModal';
+import {
+  computeNetworkTransition,
+  createForegroundNetworkRechecker,
+  type ForegroundNetworkRechecker,
+} from './networkLifecycle';
+import { useAppLifecycle } from './useAppLifecycle';
 
 export interface NetworkStatus {
   isConnected: boolean;
@@ -32,57 +38,91 @@ export function NetworkStatusProvider({
   const [modalDismissed, setModalDismissed] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const offlineRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const foregroundRecheckerRef = useRef<ForegroundNetworkRechecker | null>(null);
 
-  const applyState = useCallback((state: NetInfoState) => {
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current);
+  const commitState = useCallback((state: NetInfoState): boolean => {
+    const transition = computeNetworkTransition(state, offlineRef.current);
+
+    if (transition.shouldResetModalDismissed) {
+      setModalDismissed(false);
+    } else if (transition.shouldIncrementReconnect) {
+      setReconnectVersion((current) => current + 1);
     }
 
-    debounceRef.current = setTimeout(() => {
-      const nextConnected = state.isConnected !== false;
-      const nextReachable = state.isInternetReachable;
-      const nextOffline = !nextConnected || nextReachable === false;
+    offlineRef.current = transition.nextOffline;
+    setIsConnected(transition.nextConnected);
+    setIsInternetReachable(transition.nextReachable);
+    setIsChecking(false);
 
-      if (nextOffline && !offlineRef.current) {
-        setModalDismissed(false);
-      } else if (!nextOffline && offlineRef.current) {
-        setReconnectVersion((current) => current + 1);
+    return !transition.nextOffline;
+  }, []);
+
+  const applyState = useCallback(
+    (state: NetInfoState) => {
+      if (!isMountedRef.current) {
+        return;
       }
 
-      offlineRef.current = nextOffline;
-      setIsConnected(nextConnected);
-      setIsInternetReachable(nextReachable);
-      setIsChecking(false);
-    }, 300);
-  }, []);
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current);
+      }
+
+      debounceRef.current = setTimeout(() => {
+        debounceRef.current = null;
+        if (!isMountedRef.current) {
+          return;
+        }
+        commitState(state);
+      }, 300);
+    },
+    [commitState],
+  );
 
   const checkConnection = useCallback(async (): Promise<boolean> => {
-    setIsChecking(true);
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+
+    if (isMountedRef.current) {
+      setIsChecking(true);
+    }
     try {
       const state = await NetInfo.fetch();
-      const connected = state.isConnected !== false;
-      const reachable = state.isInternetReachable;
-      const online = connected && reachable !== false;
-
-      if (!online && !offlineRef.current) {
-        setModalDismissed(false);
-      } else if (online && offlineRef.current) {
-        setReconnectVersion((current) => current + 1);
+      if (!isMountedRef.current) {
+        return state.isConnected !== false && state.isInternetReachable !== false;
       }
-
-      offlineRef.current = !online;
-      setIsConnected(connected);
-      setIsInternetReachable(reachable);
-      return online;
+      return commitState(state);
     } finally {
-      setIsChecking(false);
+      if (isMountedRef.current) {
+        setIsChecking(false);
+      }
     }
+  }, [commitState]);
+
+  const handleForeground = useCallback(async () => {
+    await foregroundRecheckerRef.current?.trigger();
   }, []);
 
+  useAppLifecycle({
+    onForeground: handleForeground,
+  });
+
   useEffect(() => {
+    isMountedRef.current = true;
+    const rechecker = createForegroundNetworkRechecker({
+      fetchState: () => NetInfo.fetch(),
+      onState: applyState,
+    });
+    foregroundRecheckerRef.current = rechecker;
+
     NetInfo.fetch()
       .then(applyState)
       .catch(() => {
+        if (!isMountedRef.current) {
+          return;
+        }
         offlineRef.current = true;
         setModalDismissed(false);
         setIsConnected(false);
@@ -92,9 +132,13 @@ export function NetworkStatusProvider({
 
     const unsubscribe = NetInfo.addEventListener(applyState);
     return () => {
+      isMountedRef.current = false;
+      rechecker.dispose();
+      foregroundRecheckerRef.current = null;
       unsubscribe();
       if (debounceRef.current) {
         clearTimeout(debounceRef.current);
+        debounceRef.current = null;
       }
     };
   }, [applyState]);

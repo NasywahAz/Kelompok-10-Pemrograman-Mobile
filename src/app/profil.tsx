@@ -34,7 +34,18 @@ export default function ProfilScreen() {
 
     setIsLoggingOut(true);
     try {
-      await signOut();
+      const result = await signOut();
+      if (result.pushTokenCleanupFailed) {
+        const warning =
+          'Anda sudah keluar, tetapi server tidak dapat memastikan pendaftaran notifikasi perangkat telah dihapus. Perangkat mungkin masih terdaftar sampai koneksi tersedia.';
+        router.replace('/login');
+        if (Platform.OS === 'web' && typeof window !== 'undefined') {
+          window.alert(warning);
+        } else {
+          setTimeout(() => Alert.alert('Anda telah keluar', warning), 0);
+        }
+        return;
+      }
       router.replace('/login');
     } catch (error) {
       const message =

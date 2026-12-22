@@ -1,5 +1,5 @@
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -18,6 +18,10 @@ import { useAuth } from "../../contexts/AuthContext";
 import { ChatAvatar } from "../../features/chat/components/ChatAvatar";
 import { ChatMessageBubble } from "../../features/chat/components/ChatMessageBubble";
 import { useConversationThread } from "../../features/chat/hooks/useConversationThread";
+import {
+  createManagedPollingController,
+  type ManagedPollingController,
+} from "../../features/chat/pollingLifecycle";
 import type { ChatMessage } from "../../features/chat/types";
 import { OfflineBanner } from "../../components/common/OfflineBanner";
 import { useNetworkStatus } from "../../hooks/useNetworkStatus";
@@ -36,7 +40,7 @@ export default function ConversationRoute() {
   }>();
   const conversationId = firstParam(params.id);
   const productId = firstParam(params.productId);
-  const { isAuthenticated, isHydrated } = useAuth();
+  const { isAuthenticated, isHydrated, appState } = useAuth();
   const {
     thread,
     isLoading,
@@ -47,27 +51,50 @@ export default function ConversationRoute() {
     sendMessage,
   } = useConversationThread(conversationId ?? "", productId);
   const [draft, setDraft] = useState("");
+  const [isFocused, setIsFocused] = useState(false);
   const listRef = useRef<FlatList>(null);
+  const refreshRef = useRef(refresh);
+  const pollingControllerRef = useRef<ManagedPollingController | null>(null);
+
+  useEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
+
+  useEffect(() => {
+    const controller = createManagedPollingController({
+      intervalMs: MESSAGE_POLL_INTERVAL_MS,
+      onPoll: () => refreshRef.current(),
+    });
+    pollingControllerRef.current = controller;
+    return () => {
+      controller.stop();
+      pollingControllerRef.current = null;
+    };
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      if (!isAuthenticated || !conversationId) {
-        return undefined;
-      }
-
-      if (isOffline) {
-        return undefined;
-      }
-
-      void refresh();
-      const interval = setInterval(() => {
-        if (!isOffline) {
-          void refresh();
-        }
-      }, MESSAGE_POLL_INTERVAL_MS);
-      return () => clearInterval(interval);
-    }, [conversationId, isAuthenticated, isOffline, refresh]),
+      setIsFocused(true);
+      return () => {
+        setIsFocused(false);
+      };
+    }, []),
   );
+
+  const canPoll =
+    isHydrated &&
+    isAuthenticated &&
+    Boolean(conversationId) &&
+    !isOffline &&
+    isFocused &&
+    appState === "active";
+
+  useEffect(() => {
+    pollingControllerRef.current?.update(canPoll);
+    return () => {
+      pollingControllerRef.current?.stop();
+    };
+  }, [canPoll, conversationId]);
 
   const handleBack = () => {
     if (router.canGoBack()) {

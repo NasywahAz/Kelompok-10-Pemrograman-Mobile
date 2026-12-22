@@ -2,13 +2,17 @@ const {
   registerPushToken,
   removePushToken,
 } = require('../services/storageService');
+const { notifyMessageRecipient } = require('../services/notificationService');
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
  * Controller untuk mendaftarkan atau memperbarui Expo Push Token perangkat pengguna.
  * Endpoint: POST /api/notifications/register-token
  *
- * Middleware: authenticateToken
- * Identitas pengguna (userId) diambil secara aman dari payload decoded JWT (req.user.id).
+ * Middleware: authenticateSupabaseToken
+ * Identitas pengguna berasal dari sesi Supabase yang sudah diverifikasi.
  */
 async function registerDeviceToken(req, res) {
   try {
@@ -25,10 +29,7 @@ async function registerDeviceToken(req, res) {
     const trimmedToken = token.trim();
 
     // 2. Validasi format token Expo (ExponentPushToken[...] atau ExpoPushToken[...])
-    if (
-      !trimmedToken.startsWith('ExponentPushToken[') &&
-      !trimmedToken.startsWith('ExpoPushToken[')
-    ) {
+    if (!/^(?:ExponentPushToken|ExpoPushToken)\[[^\]\r\n]+\]$/.test(trimmedToken)) {
       return res.status(400).json({
         status: 'error',
         message: 'Format Expo Push Token tidak valid.',
@@ -44,13 +45,12 @@ async function registerDeviceToken(req, res) {
       });
     }
 
-    // 4. Daftarkan / perbarui token di push_tokens.json (mencegah duplikasi token)
-    const savedToken = registerPushToken(userId, trimmedToken);
+    // 4. Daftarkan token pada penyimpanan runtime server (mencegah duplikasi token)
+    registerPushToken(userId, trimmedToken);
 
     return res.status(200).json({
       status: 'success',
       message: 'Token perangkat berhasil didaftarkan.',
-      data: savedToken,
     });
   } catch (error) {
     console.error('[Notification Controller] Gagal mendaftarkan token perangkat:', error);
@@ -85,7 +85,7 @@ async function removeDeviceToken(req, res) {
       message: removed
         ? 'Token perangkat berhasil dihapus.'
         : 'Token perangkat sudah tidak terdaftar.',
-      data: { removed, token: token.trim() },
+      data: { removed },
     });
   } catch (error) {
     console.error('[Notification Controller] Gagal menghapus token perangkat');
@@ -96,7 +96,66 @@ async function removeDeviceToken(req, res) {
   }
 }
 
+async function notifyMessageRecipientController(req, res) {
+  const { conversationId, messageId } = req.body || {};
+  if (
+    typeof conversationId !== 'string' ||
+    !UUID_PATTERN.test(conversationId) ||
+    typeof messageId !== 'string' ||
+    !UUID_PATTERN.test(messageId)
+  ) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Informasi pesan tidak valid.',
+    });
+  }
+
+  const senderAuthUserId = req.supabaseUser && req.supabaseUser.id;
+  const accessToken = req.supabaseAccessToken;
+  if (!senderAuthUserId || !accessToken) {
+    return res.status(401).json({
+      status: 'error',
+      message: 'Sesi pengguna tidak valid.',
+    });
+  }
+
+  try {
+    const result = await notifyMessageRecipient({
+      accessToken,
+      senderAuthUserId,
+      conversationId,
+      messageId,
+    });
+    if (!result.authorized) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Pesan tidak dapat diproses.',
+      });
+    }
+    if (result.deliveryFailed) {
+      return res.status(502).json({
+        status: 'error',
+        message: 'Layanan notifikasi sementara tidak dapat menerima pesan.',
+      });
+    }
+
+    return res.status(202).json({
+      status: 'accepted',
+      message: 'Permintaan notifikasi diproses.',
+    });
+  } catch {
+    console.warn(
+      '[Notification Controller] Message notification processing failed.',
+    );
+    return res.status(503).json({
+      status: 'error',
+      message: 'Notifikasi sementara tidak dapat dikirim.',
+    });
+  }
+}
+
 module.exports = {
   registerDeviceToken,
   removeDeviceToken,
+  notifyMessageRecipient: notifyMessageRecipientController,
 };

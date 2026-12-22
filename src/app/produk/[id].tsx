@@ -1,4 +1,4 @@
-import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -19,8 +19,11 @@ import type { Product } from "../../types/product";
 import { OfflineBanner } from "../../components/common/OfflineBanner";
 import { useNetworkStatus } from "../../hooks/useNetworkStatus";
 import { sanitizeUserError } from "../../utils/errorMessages";
+import { shouldTriggerForegroundRefresh } from "../../utils/foregroundRefresh";
 
 type DetailLoadState = "loading" | "ready" | "empty" | "error";
+
+const FOREGROUND_REFRESH_COOLDOWN_MS = 3000;
 
 function getErrorMessage(error: unknown): string {
   return sanitizeUserError(
@@ -33,7 +36,7 @@ export default function ProductDetailRoute() {
   const { isOffline, isChecking, reconnectVersion } = useNetworkStatus();
   const { id: routeId } = useLocalSearchParams<{ id?: string | string[] }>();
   const productId = Array.isArray(routeId) ? routeId[0] : routeId;
-  const { isAuthenticated, isHydrated } = useAuth();
+  const { isAuthenticated, isHydrated, foregroundTick } = useAuth();
   const [product, setProduct] = useState<Product | null>(null);
   const [isOwner, setIsOwner] = useState(false);
   const [loadState, setLoadState] = useState<DetailLoadState>("loading");
@@ -42,19 +45,52 @@ export default function ProductDetailRoute() {
   const [isChatLoading, setIsChatLoading] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [loadedQueryKey, setLoadedQueryKey] = useState<string | null>(null);
+  const [isFocused, setIsFocused] = useState(false);
   const chatRequestInProgressRef = useRef(false);
+  const inFlightQueryKeyRef = useRef<string | null>(null);
+  const activeQueryKeyRef = useRef<string>("");
+  const loadedProductRef = useRef<{ queryKey: string; product: Product } | null>(
+    null,
+  );
+  const isMountedRef = useRef(true);
+  const lastFetchTimeRef = useRef(0);
+  const lastHandledForegroundTickRef = useRef(foregroundTick);
   const queryKey = `${productId ?? ""}:${isAuthenticated}`;
 
   useEffect(() => {
-    let isCurrentRequest = true;
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
-    if (!isHydrated || !productId) {
+  useEffect(() => {
+    activeQueryKeyRef.current = queryKey;
+  }, [queryKey]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
       return () => {
-        isCurrentRequest = false;
+        setIsFocused(false);
       };
-    }
+    }, []),
+  );
 
-    const loadProduct = async () => {
+  const loadProduct = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!isHydrated || !productId || inFlightQueryKeyRef.current === queryKey) {
+        return;
+      }
+
+      const requestQueryKey = queryKey;
+      const hasValidCurrentProduct =
+        loadedProductRef.current?.queryKey === requestQueryKey;
+      const preserveExistingOnTransientError = Boolean(
+        options?.silent && hasValidCurrentProduct,
+      );
+
+      inFlightQueryKeyRef.current = requestQueryKey;
       try {
         const nextProduct = await getProductDetail(productId);
         const currentProfileId = isAuthenticated
@@ -62,55 +98,105 @@ export default function ProductDetailRoute() {
           : null;
 
         if (
-          nextProduct.status === "draft" &&
-          currentProfileId !== nextProduct.sellerId
+          !isMountedRef.current ||
+          activeQueryKeyRef.current !== requestQueryKey
         ) {
-          if (isCurrentRequest) {
-            setProduct(null);
-            setLoadError("Produk tidak ditemukan atau tidak dapat diakses.");
-            setLoadedQueryKey(queryKey);
-            setLoadState("empty");
-          }
           return;
         }
 
-        if (isCurrentRequest) {
-          setProduct(nextProduct);
-          setIsOwner(currentProfileId === nextProduct.sellerId);
-          setLoadError(null);
-          setLoadedQueryKey(queryKey);
-          setLoadState("ready");
+        if (
+          nextProduct.status === "draft" &&
+          currentProfileId !== nextProduct.sellerId
+        ) {
+          loadedProductRef.current = null;
+          setProduct(null);
+          setLoadError("Produk tidak ditemukan atau tidak dapat diakses.");
+          setLoadedQueryKey(requestQueryKey);
+          setLoadState("empty");
+          return;
         }
+
+        loadedProductRef.current = {
+          queryKey: requestQueryKey,
+          product: nextProduct,
+        };
+        lastFetchTimeRef.current = Date.now();
+        setProduct(nextProduct);
+        setIsOwner(currentProfileId === nextProduct.sellerId);
+        setLoadError(null);
+        setLoadedQueryKey(requestQueryKey);
+        setLoadState("ready");
       } catch (error) {
-        if (!isCurrentRequest) {
+        if (
+          !isMountedRef.current ||
+          activeQueryKeyRef.current !== requestQueryKey
+        ) {
           return;
         }
         const message = getErrorMessage(error);
         const isUnavailable =
           message.includes("tidak ditemukan") ||
           message.includes("tidak dapat diakses");
+
+        if (preserveExistingOnTransientError && !isUnavailable) {
+          return;
+        }
+
+        loadedProductRef.current = null;
         setProduct(null);
         setLoadError(
           isUnavailable
             ? "Produk tidak ditemukan atau tidak tersedia."
             : message,
         );
-        setLoadedQueryKey(queryKey);
+        setLoadedQueryKey(requestQueryKey);
         setLoadState(isUnavailable ? "empty" : "error");
+      } finally {
+        if (inFlightQueryKeyRef.current === requestQueryKey) {
+          inFlightQueryKeyRef.current = null;
+        }
       }
-    };
+    },
+    [isAuthenticated, isHydrated, productId, queryKey],
+  );
 
-    void loadProduct();
-    return () => {
-      isCurrentRequest = false;
-    };
+  useEffect(() => {
+    const hasValidCurrentProduct =
+      loadedProductRef.current?.queryKey === queryKey;
+    void loadProduct({ silent: hasValidCurrentProduct });
+  }, [loadProduct, queryKey, retryCount, reconnectVersion]);
+
+  useEffect(() => {
+    if (foregroundTick === lastHandledForegroundTickRef.current) {
+      return;
+    }
+
+    const shouldRefresh = shouldTriggerForegroundRefresh({
+      foregroundTick,
+      lastHandledTick: lastHandledForegroundTickRef.current,
+      isEligible:
+        isHydrated &&
+        Boolean(productId) &&
+        isFocused &&
+        !isOffline &&
+        inFlightQueryKeyRef.current !== queryKey,
+      lastFetchTime: lastFetchTimeRef.current,
+      now: Date.now(),
+      cooldownMs: FOREGROUND_REFRESH_COOLDOWN_MS,
+    });
+
+    lastHandledForegroundTickRef.current = foregroundTick;
+    if (shouldRefresh) {
+      void loadProduct({ silent: true });
+    }
   }, [
-    isAuthenticated,
+    foregroundTick,
+    isFocused,
     isHydrated,
+    isOffline,
+    loadProduct,
     productId,
     queryKey,
-    retryCount,
-    reconnectVersion,
   ]);
 
   const handleStartChat = useCallback(async () => {
@@ -153,6 +239,11 @@ export default function ProductDetailRoute() {
   }, [isAuthenticated, isOwner, product]);
 
   const handleRetry = () => {
+    if (loadState === "ready") {
+      void loadProduct({ silent: true });
+      return;
+    }
+    loadedProductRef.current = null;
     setLoadError(null);
     setLoadedQueryKey(null);
     setLoadState("loading");

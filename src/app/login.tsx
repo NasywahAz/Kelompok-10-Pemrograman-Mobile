@@ -14,10 +14,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
-import {
-  isExpoGoAndroid,
-  registerDeviceWithBackend,
-} from '../services/notifications/notificationHandler';
 import { supabase } from '../services/supabase/supabaseClient';
 import { COLORS } from '../constants/colors';
 
@@ -115,17 +111,6 @@ export default function LoginScreen() {
 
       // Sinkronkan session Supabase dengan AuthContext
       await signIn(data.session);
-
-      // Daftarkan perangkat untuk push notification setelah login berhasil (di latar belakang tanpa mengganggu alur UI)
-      if (
-        Platform.OS !== 'web' &&
-        !isExpoGoAndroid() &&
-        data.session.access_token
-      ) {
-        registerDeviceWithBackend(data.session.access_token).catch((err) => {
-          console.warn('[Login] Pendaftaran token perangkat dilewati:', err);
-        });
-      }
 
       if (Platform.OS === 'web') {
         if (typeof window !== 'undefined' && window.alert) {

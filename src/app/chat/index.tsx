@@ -1,5 +1,5 @@
 import { Redirect, router, useFocusEffect } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -15,6 +15,10 @@ import { COLORS } from "../../constants/colors";
 import { useAuth } from "../../contexts/AuthContext";
 import { ConversationListItem } from "../../features/chat/components/ConversationListItem";
 import { useConversations } from "../../features/chat/hooks/useConversations";
+import {
+  createManagedPollingController,
+  type ManagedPollingController,
+} from "../../features/chat/pollingLifecycle";
 import type { ConversationSummary } from "../../features/chat/types";
 import { OfflineBanner } from "../../components/common/OfflineBanner";
 import { useNetworkStatus } from "../../hooks/useNetworkStatus";
@@ -23,7 +27,7 @@ const CONVERSATION_POLL_INTERVAL_MS = 15000;
 
 export default function ChatListRoute() {
   const { isOffline, isChecking } = useNetworkStatus();
-  const { isAuthenticated, isHydrated } = useAuth();
+  const { isAuthenticated, isHydrated, appState } = useAuth();
   const {
     conversations,
     currentProfileId,
@@ -32,6 +36,25 @@ export default function ChatListRoute() {
     error,
     refresh,
   } = useConversations();
+  const [isFocused, setIsFocused] = useState(false);
+  const refreshRef = useRef(refresh);
+  const pollingControllerRef = useRef<ManagedPollingController | null>(null);
+
+  useEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
+
+  useEffect(() => {
+    const controller = createManagedPollingController({
+      intervalMs: CONVERSATION_POLL_INTERVAL_MS,
+      onPoll: () => refreshRef.current(),
+    });
+    pollingControllerRef.current = controller;
+    return () => {
+      controller.stop();
+      pollingControllerRef.current = null;
+    };
+  }, []);
   const openConversation = useCallback((conversationId: string) => {
     router.push({
       pathname: "/chat/[id]" as never,
@@ -51,23 +74,23 @@ export default function ChatListRoute() {
 
   useFocusEffect(
     useCallback(() => {
-      if (!isAuthenticated) {
-        return undefined;
-      }
-
-      if (isOffline) {
-        return undefined;
-      }
-
-      void refresh();
-      const interval = setInterval(() => {
-        if (!isOffline) {
-          void refresh();
-        }
-      }, CONVERSATION_POLL_INTERVAL_MS);
-      return () => clearInterval(interval);
-    }, [isAuthenticated, isOffline, refresh]),
+      setIsFocused(true);
+      return () => {
+        setIsFocused(false);
+      };
+    }, []),
   );
+
+  const canPoll =
+    isHydrated &&
+    isAuthenticated &&
+    !isOffline &&
+    isFocused &&
+    appState === "active";
+
+  useEffect(() => {
+    pollingControllerRef.current?.update(canPoll);
+  }, [canPoll]);
 
   if (!isHydrated) {
     return (

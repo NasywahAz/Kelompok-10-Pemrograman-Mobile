@@ -54,6 +54,14 @@ export function useConversationThread(
   const activeConversationIdRef = useRef(conversationId);
   const requestInProgressRef = useRef(false);
   const sendInProgressRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     activeConversationIdRef.current = conversationId;
@@ -65,7 +73,9 @@ export function useConversationThread(
     }
 
     requestInProgressRef.current = true;
-    setIsRefreshing(true);
+    if (isMountedRef.current) {
+      setIsRefreshing(true);
+    }
     try {
       const currentThread = threadRef.current;
       if (!currentThread || currentThread.id !== conversationId) {
@@ -73,7 +83,10 @@ export function useConversationThread(
           conversationId,
           preferredProductId,
         );
-        if (activeConversationIdRef.current === conversationId) {
+        if (
+          isMountedRef.current &&
+          activeConversationIdRef.current === conversationId
+        ) {
           threadRef.current = loadedThread;
           setThread(loadedThread);
           setError(null);
@@ -87,7 +100,10 @@ export function useConversationThread(
           conversationId,
           preferredProductId,
         );
-        if (activeConversationIdRef.current === conversationId) {
+        if (
+          isMountedRef.current &&
+          activeConversationIdRef.current === conversationId
+        ) {
           threadRef.current = loadedThread;
           setThread(loadedThread);
           setError(null);
@@ -99,7 +115,10 @@ export function useConversationThread(
         conversationId,
         latestMessage.createdAt,
       );
-      if (activeConversationIdRef.current !== conversationId) {
+      if (
+        !isMountedRef.current ||
+        activeConversationIdRef.current !== conversationId
+      ) {
         return;
       }
 
@@ -114,6 +133,12 @@ export function useConversationThread(
           currentThread.currentProfileId,
         );
       }
+      if (
+        !isMountedRef.current ||
+        activeConversationIdRef.current !== conversationId
+      ) {
+        return;
+      }
       const readIdSet = new Set(updatedReadIds);
       const refreshedMessages = additions.map((message) =>
         readIdSet.has(message.id) ? { ...message, isRead: true } : message,
@@ -126,12 +151,18 @@ export function useConversationThread(
       setThread(updatedThread);
       setError(null);
     } catch (refreshError) {
-      if (activeConversationIdRef.current === conversationId) {
+      if (
+        isMountedRef.current &&
+        activeConversationIdRef.current === conversationId
+      ) {
         setError(getErrorMessage(refreshError));
       }
     } finally {
       requestInProgressRef.current = false;
-      if (activeConversationIdRef.current === conversationId) {
+      if (
+        isMountedRef.current &&
+        activeConversationIdRef.current === conversationId
+      ) {
         setIsLoading(false);
         setIsRefreshing(false);
       }
@@ -146,7 +177,9 @@ export function useConversationThread(
     }
 
     sendInProgressRef.current = true;
-    setIsSending(true);
+    if (isMountedRef.current) {
+      setIsSending(true);
+    }
     try {
       const activeProduct = currentThread.activeProduct;
       const productContextId =
@@ -159,6 +192,9 @@ export function useConversationThread(
         trimmedBody,
         productContextId,
       );
+      if (!isMountedRef.current) {
+        return false;
+      }
       const updatedThread = {
         ...currentThread,
         messages: mergeMessages(currentThread.messages, [message]),
@@ -168,11 +204,15 @@ export function useConversationThread(
       setError(null);
       return true;
     } catch (sendError) {
-      setError(getErrorMessage(sendError));
+      if (isMountedRef.current) {
+        setError(getErrorMessage(sendError));
+      }
       return false;
     } finally {
       sendInProgressRef.current = false;
-      setIsSending(false);
+      if (isMountedRef.current) {
+        setIsSending(false);
+      }
     }
   }, [preferredProductId]);
 

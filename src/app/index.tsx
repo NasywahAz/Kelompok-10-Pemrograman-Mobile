@@ -24,6 +24,7 @@ import { useAuth } from "../contexts/AuthContext";
 import type { Product, RawProductPayload } from "../types/product";
 import { fetchPrelovedProducts } from "../services/api/apiClient";
 import { usePushNotifications } from "../features/notifications/hooks/usePushNotifications";
+import { shouldTriggerForegroundRefresh } from "../utils/foregroundRefresh";
 
 // Re-export untuk kompatibilitas
 export type { Product, RawProductPayload };
@@ -39,8 +40,9 @@ export default function HomeScreen() {
     foregroundTick,
   } = useAuth();
 
-  // Inisialisasi registrasi push notification jika sesi login terdeteksi
-  usePushNotifications();
+  // Home menjadi satu-satunya titik registrasi push setelah sesi Supabase aktif.
+  const { error: pushNotificationError } = usePushNotifications();
+  const lastPushNotificationErrorRef = useRef<string | null>(null);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState(windowWidth);
   const [searchQuery, setSearchQuery] = useState("");
@@ -56,12 +58,39 @@ export default function HomeScreen() {
   const { isOffline, isChecking: isCheckingConnection } = useNetworkStatus();
   const wasOfflineRef = useRef<boolean>(false);
   const isFetchingRef = useRef<boolean>(false);
+  const isMountedRef = useRef<boolean>(true);
+  const productsCountRef = useRef<number>(0);
   const feedListRef = useRef<FlatList<Product>>(null);
   const feedScrollOffsetRef = useRef(0);
   const isAuthenticatedRef = useRef<boolean>(isAuthenticated);
   const hasInitialLoadedRef = useRef<boolean>(false);
   const lastLoadedUserIdRef = useRef<string | null>(null);
   const lastFetchTimeRef = useRef<number>(0);
+  const lastHandledForegroundTickRef = useRef<number>(foregroundTick);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    productsCountRef.current = products.length;
+  }, [products.length]);
+
+  useEffect(() => {
+    if (!pushNotificationError) {
+      lastPushNotificationErrorRef.current = null;
+      return;
+    }
+    if (lastPushNotificationErrorRef.current === pushNotificationError) {
+      return;
+    }
+
+    lastPushNotificationErrorRef.current = pushNotificationError;
+    Alert.alert('Notifikasi', pushNotificationError);
+  }, [pushNotificationError]);
 
   useEffect(() => {
     isAuthenticatedRef.current = isAuthenticated;
@@ -76,33 +105,51 @@ export default function HomeScreen() {
 
     try {
       isFetchingRef.current = true;
-      if (!options?.silentLoading) {
+      if (!options?.silentLoading && isMountedRef.current) {
         setIsLoading(true);
       }
-      setErrorMessage(null);
+      if ((!options?.silentLoading || productsCountRef.current === 0) && isMountedRef.current) {
+        setErrorMessage(null);
+      }
 
       // Ambil data produk berstatus active melalui Supabase client
       const result = await fetchPrelovedProducts();
 
+      if (!isMountedRef.current) {
+        return;
+      }
+
       // Jika request gagal, tampilkan pesan error tanpa menghapus sesi autentikasi Supabase
+      // maupun produk valid yang sudah tampil saat silent refresh.
       if (!result.success || !result.data) {
-        setErrorMessage(
-          result.errorMessage || "Gagal memuat produk dari server.",
-        );
+        if (!options?.silentLoading || productsCountRef.current === 0) {
+          setErrorMessage(
+            result.errorMessage || "Gagal memuat produk dari server.",
+          );
+        }
         return;
       }
 
       // Simpan hasil data produk ke state untuk ditampilkan ke UI
+      productsCountRef.current = result.data.length;
       setProducts(result.data);
+      setErrorMessage(null);
       lastFetchTimeRef.current = Date.now();
     } catch (error) {
       console.error(
         "Terjadi kesalahan tak terduga saat memproses produk:",
         error,
       );
-      setErrorMessage("Terjadi kesalahan saat memproses data produk.");
+      if (
+        isMountedRef.current &&
+        (!options?.silentLoading || productsCountRef.current === 0)
+      ) {
+        setErrorMessage("Terjadi kesalahan saat memproses data produk.");
+      }
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
       isFetchingRef.current = false;
     }
   }, []);
@@ -140,20 +187,26 @@ export default function HomeScreen() {
 
   // Week 12 (App Lifecycle): Segarkan produk saat aplikasi kembali ke foreground
   useEffect(() => {
-    if (foregroundTick === 0) {
+    if (foregroundTick === lastHandledForegroundTickRef.current) {
       return;
     }
 
-    if (
-      isHydrated &&
-      isAuthenticatedRef.current &&
-      !isOffline &&
-      !isFetchingRef.current
-    ) {
-      const elapsed = Date.now() - lastFetchTimeRef.current;
-      if (elapsed >= FOREGROUND_REFRESH_COOLDOWN_MS) {
-        loadPrelovedProducts({ silentLoading: true });
-      }
+    const shouldRefresh = shouldTriggerForegroundRefresh({
+      foregroundTick,
+      lastHandledTick: lastHandledForegroundTickRef.current,
+      isEligible:
+        isHydrated &&
+        isAuthenticatedRef.current &&
+        !isOffline &&
+        !isFetchingRef.current,
+      lastFetchTime: lastFetchTimeRef.current,
+      now: Date.now(),
+      cooldownMs: FOREGROUND_REFRESH_COOLDOWN_MS,
+    });
+
+    lastHandledForegroundTickRef.current = foregroundTick;
+    if (shouldRefresh) {
+      void loadPrelovedProducts({ silentLoading: true });
     }
   }, [foregroundTick, isHydrated, isOffline, loadPrelovedProducts]);
 

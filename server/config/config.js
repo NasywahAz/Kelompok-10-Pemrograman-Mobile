@@ -24,11 +24,39 @@ if (!JWT_SECRET || Buffer.byteLength(JWT_SECRET, "utf8") < 32) {
   );
 }
 
-// Path berkas penyimpanan data pengguna (users.json), token dicabut (revoked_tokens.json), dan token notifikasi (push_tokens.json)
+// Path berkas data lokal server. Push token runtime disimpan terpisah dari file legacy yang tracked.
 const DATA_DIR = path.join(__dirname, "..", "data");
 const USERS_FILE_PATH = path.join(DATA_DIR, "users.json");
 const REVOKED_TOKENS_FILE_PATH = path.join(DATA_DIR, "revoked_tokens.json");
-const PUSH_TOKENS_FILE_PATH = path.join(DATA_DIR, "push_tokens.json");
+const PUSH_TOKENS_LEGACY_FILE_PATH = path.join(DATA_DIR, "push_tokens.json");
+const DEFAULT_PUSH_TOKENS_FILE_PATH = path.join(
+  DATA_DIR,
+  "private",
+  "push_tokens.json",
+);
+// Override this with a persistent private volume when the server filesystem is ephemeral.
+const PUSH_TOKENS_FILE_PATH = path.resolve(
+  process.env.PUSH_TOKENS_FILE_PATH || DEFAULT_PUSH_TOKENS_FILE_PATH,
+);
+const REPOSITORY_ROOT = path.resolve(DATA_DIR, "..", "..");
+const relativePushTokenPath = path.relative(
+  REPOSITORY_ROOT,
+  PUSH_TOKENS_FILE_PATH,
+);
+const isPushTokenPathInsideRepository =
+  relativePushTokenPath === "" ||
+  (relativePushTokenPath !== ".." &&
+    !relativePushTokenPath.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relativePushTokenPath));
+if (
+  process.env.PUSH_TOKENS_FILE_PATH &&
+  isPushTokenPathInsideRepository &&
+  PUSH_TOKENS_FILE_PATH !== path.resolve(DEFAULT_PUSH_TOKENS_FILE_PATH)
+) {
+  throw new Error(
+    "PUSH_TOKENS_FILE_PATH must use the ignored private default or a path outside the repository.",
+  );
+}
 
 module.exports = {
   PORT,
@@ -38,5 +66,6 @@ module.exports = {
   DATA_DIR,
   USERS_FILE_PATH,
   REVOKED_TOKENS_FILE_PATH,
+  PUSH_TOKENS_LEGACY_FILE_PATH,
   PUSH_TOKENS_FILE_PATH,
 };

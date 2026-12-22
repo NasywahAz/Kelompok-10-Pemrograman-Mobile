@@ -3,12 +3,15 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '../contexts/AuthContext';
 import { NetworkStatusProvider } from '../hooks/useNetworkStatus';
+import { NotificationNavigationObserver } from '../features/notifications/components/NotificationNavigationObserver';
+import '../services/notifications/notificationRuntime';
 
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <NetworkStatusProvider>
         <AuthProvider>
+          <NotificationNavigationObserver />
           <StatusBar style="dark" />
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getConversationSummaries,
 } from "../services/conversationService";
@@ -55,6 +55,14 @@ export function useConversations() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestInProgressRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
     if (requestInProgressRef.current) {
@@ -62,20 +70,29 @@ export function useConversations() {
     }
 
     requestInProgressRef.current = true;
-    setIsRefreshing(true);
+    if (isMountedRef.current) {
+      setIsRefreshing(true);
+    }
     try {
       const result = await getConversationSummaries();
+      if (!isMountedRef.current) {
+        return;
+      }
       setCurrentProfileId(result.currentProfileId);
       setConversations((current) =>
         preserveUnchangedSummaries(current, result.conversations),
       );
       setError(null);
     } catch (loadError) {
-      setError(getErrorMessage(loadError));
+      if (isMountedRef.current) {
+        setError(getErrorMessage(loadError));
+      }
     } finally {
       requestInProgressRef.current = false;
-      setIsLoading(false);
-      setIsRefreshing(false);
+      if (isMountedRef.current) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
   }, []);
 

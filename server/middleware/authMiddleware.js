@@ -23,20 +23,20 @@ function getSupabaseAuthClient() {
         autoRefreshToken: false,
         detectSessionInUrl: false,
       },
-        global: {
-          fetch: async (input, init = {}) => {
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 10000);
-            try {
-              return await fetch(input, {
-                ...init,
-                signal: controller.signal,
-              });
-            } finally {
-              clearTimeout(timeout);
-            }
-          },
+      global: {
+        fetch: async (input, init = {}) => {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 10000);
+          try {
+            return await fetch(input, {
+              ...init,
+              signal: controller.signal,
+            });
+          } finally {
+            clearTimeout(timeout);
+          }
         },
+      },
     });
   }
   return supabaseAuthClient;
@@ -73,6 +73,7 @@ async function authenticateSupabaseToken(req, res, next) {
     }
 
     req.supabaseUser = data.user;
+    req.supabaseAccessToken = token;
     req.user = data.user;
     return next();
   } catch (error) {

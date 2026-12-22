@@ -1,4 +1,5 @@
 import { supabase } from "../../../services/supabase/supabaseClient";
+import { API_NOTIFY_NEW_MESSAGE_URL } from "../../../services/api/endpoints";
 import type {
   ChatMessage,
   ChatProfile,
@@ -163,8 +164,46 @@ async function getConversationMessages(
   if (error) {
     throw new Error(`Gagal memuat pesan: ${error.message}`);
   }
-
   return ((data ?? []) as MessageRow[]).map(mapMessage);
+}
+
+async function requestNewMessageNotification(
+  conversationId: string,
+  messageId: string,
+): Promise<void> {
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    const accessToken = data.session?.access_token;
+    if (error || !accessToken) {
+      console.warn("[Chat] Push notification request skipped.");
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(API_NOTIFY_NEW_MESSAGE_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ conversationId, messageId }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        console.warn(
+          "[Chat] Message was saved, but notification request was rejected.",
+        );
+      }
+    } finally {
+      clearTimeout(timeout);
+    }
+  } catch {
+    console.warn(
+      "[Chat] Message was saved, but notification request could not complete.",
+    );
+  }
 }
 
 export async function markIncomingMessagesAsRead(
@@ -390,7 +429,9 @@ export async function sendConversationMessage(
     throw new Error(`Gagal mengirim pesan: ${error.message}`);
   }
 
-  return mapMessage(data as MessageRow);
+  const message = mapMessage(data as MessageRow);
+  void requestNewMessageNotification(message.conversationId, message.id);
+  return message;
 }
 
 export async function getOrCreateProductConversation(
