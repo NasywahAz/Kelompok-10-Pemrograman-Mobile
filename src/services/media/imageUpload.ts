@@ -1,6 +1,10 @@
 import type { ImagePickerAsset } from "expo-image-picker";
 import { File as ExpoFile } from "expo-file-system";
 import { Platform } from "react-native";
+import {
+  manipulateAsync,
+  SaveFormat,
+} from "expo-image-manipulator";
 import { supabase } from "../supabase/supabaseClient";
 import {
   MAX_PRODUCT_IMAGE_SIZE_BYTES,
@@ -10,10 +14,62 @@ import {
 } from "./imageValidation";
 
 const PRODUCT_IMAGES_BUCKET = "product-images";
+const MAX_IMAGE_LONG_SIDE = 1600;
+const IMAGE_COMPRESSION_QUALITY = 0.78;
 
 interface ReadImageAssetResult {
   data: ProductImageData;
   mimeType: string;
+}
+
+interface OptimizedImageAssetResult {
+  asset: ImagePickerAsset;
+  temporaryUri: string | null;
+}
+
+async function optimizeProductImage(
+  asset: ImagePickerAsset,
+): Promise<OptimizedImageAssetResult> {
+  if (Platform.OS === "web") {
+    return { asset, temporaryUri: null };
+  }
+
+  const width = asset.width;
+  const height = asset.height;
+  if (
+    !width ||
+    !height ||
+    (width <= MAX_IMAGE_LONG_SIDE && height <= MAX_IMAGE_LONG_SIDE)
+  ) {
+    return { asset, temporaryUri: null };
+  }
+
+  const scale = MAX_IMAGE_LONG_SIDE / Math.max(width, height);
+  const resizedWidth = Math.max(1, Math.round(width * scale));
+  const resizedHeight = Math.max(1, Math.round(height * scale));
+
+  const result = await manipulateAsync(
+    asset.uri,
+    [{ resize: { width: resizedWidth, height: resizedHeight } }],
+    {
+      compress: IMAGE_COMPRESSION_QUALITY,
+      format: SaveFormat.JPEG,
+    },
+  );
+
+  return {
+    asset: {
+      ...asset,
+      uri: result.uri,
+      width: result.width,
+      height: result.height,
+      fileName: asset.fileName ?? "product-photo.jpg",
+      mimeType: "image/jpeg",
+      file: undefined,
+      type: "image",
+    },
+    temporaryUri: result.uri,
+  };
 }
 
 function getReadErrorMessage(error: unknown): string {
@@ -94,8 +150,27 @@ export async function uploadProductImage(
   asset: ImagePickerAsset,
   onPathAllocated?: (path: string) => void,
 ): Promise<string> {
-  const expectedFormat = validateImageAsset(asset);
-  const { data: imageData, mimeType } = await readImageAsset(asset);
+  const optimized = await optimizeProductImage(asset);
+  const imageAsset = optimized.asset;
+  const expectedFormat = validateImageAsset(imageAsset);
+  let imageData: ProductImageData;
+  let mimeType: string;
+  try {
+    const readResult = await readImageAsset(imageAsset);
+    imageData = readResult.data;
+    mimeType = readResult.mimeType;
+  } finally {
+    if (optimized.temporaryUri) {
+      try {
+        new ExpoFile(optimized.temporaryUri).delete();
+      } catch (cleanupError) {
+        console.warn(
+          "[ImageUpload] Temporary processed image cleanup failed:",
+          cleanupError,
+        );
+      }
+    }
+  }
   const format = await validateImageData(
     imageData,
     expectedFormat?.mimeType,

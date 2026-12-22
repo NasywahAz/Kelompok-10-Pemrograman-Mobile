@@ -3,6 +3,7 @@ export interface ProductLocation {
   latitude: number;
   longitude: number;
   accuracy: number | null;
+  source?: "current" | "last-known";
 }
 
 export interface LocationCoordinate {

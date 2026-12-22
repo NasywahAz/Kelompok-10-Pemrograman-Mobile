@@ -1,4 +1,5 @@
 import * as ImagePicker from "expo-image-picker";
+import * as ExpoLinking from "expo-linking";
 import { Redirect, router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentRef } from "react";
@@ -117,7 +118,19 @@ export default function JualScreen() {
       if (!result.success) {
         setErrorMessage(result.message);
         if (Platform.OS !== "web") {
-          Alert.alert("Lokasi Belum Tersedia", result.message);
+          Alert.alert(
+            "Lokasi Belum Tersedia",
+            result.message,
+            result.permanent
+              ? [
+                  { text: "Nanti", style: "cancel" },
+                  {
+                    text: "Buka Pengaturan",
+                    onPress: () => void ExpoLinking.openSettings(),
+                  },
+                ]
+              : undefined,
+          );
         }
         return;
       }
@@ -151,9 +164,19 @@ export default function JualScreen() {
       const permissionResult =
         await ImagePicker.requestCameraPermissionsAsync();
       if (!permissionResult.granted) {
-        setErrorMessage(
-          "Izin kamera ditolak. Aktifkan izin kamera di pengaturan perangkat.",
-        );
+        const message = permissionResult.canAskAgain
+          ? "Izin kamera belum diberikan. Kamu dapat mencoba lagi."
+          : "Izin kamera diblokir. Aktifkan izin kamera di Pengaturan perangkat.";
+        setErrorMessage(message);
+        if (!permissionResult.canAskAgain && Platform.OS !== "web") {
+          Alert.alert("Izin Kamera Diblokir", message, [
+            { text: "Nanti", style: "cancel" },
+            {
+              text: "Buka Pengaturan",
+              onPress: () => void ExpoLinking.openSettings(),
+            },
+          ]);
+        }
         return;
       }
 
@@ -189,9 +212,19 @@ export default function JualScreen() {
       const permissionResult =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permissionResult.granted) {
-        setErrorMessage(
-          "Izin galeri ditolak. Aktifkan izin galeri di pengaturan perangkat.",
-        );
+        const message = permissionResult.canAskAgain
+          ? "Izin galeri belum diberikan. Kamu dapat mencoba lagi."
+          : "Izin galeri diblokir. Aktifkan izin galeri di Pengaturan perangkat.";
+        setErrorMessage(message);
+        if (!permissionResult.canAskAgain && Platform.OS !== "web") {
+          Alert.alert("Izin Galeri Diblokir", message, [
+            { text: "Nanti", style: "cancel" },
+            {
+              text: "Buka Pengaturan",
+              onPress: () => void ExpoLinking.openSettings(),
+            },
+          ]);
+        }
         return;
       }
 
@@ -894,6 +927,11 @@ export default function JualScreen() {
                   <Text style={styles.locationResultTitle}>
                     Lokasi GPS berhasil diperoleh
                   </Text>
+                  {productLocation.source === "last-known" ? (
+                    <Text style={styles.locationFallbackText}>
+                      Lokasi terakhir tersedia (maksimal 5 menit)
+                    </Text>
+                  ) : null}
                   <Text style={styles.locationCoordinateText}>
                     Latitude: {productLocation.latitude.toFixed(6)}
                   </Text>
@@ -1853,6 +1891,11 @@ const styles = StyleSheet.create({
     color: COLORS.primaryGreen,
     fontWeight: "700",
     fontSize: 12.5,
+  },
+  locationFallbackText: {
+    color: "#A66B1F",
+    fontSize: 11.5,
+    lineHeight: 17,
   },
   locationCoordinateText: { color: COLORS.darkText, fontSize: 11.5 },
   textArea: {

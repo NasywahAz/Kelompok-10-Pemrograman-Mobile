@@ -110,16 +110,16 @@ export function NetworkStatusProvider({
     checkConnection,
   };
 
-  return (
-    <NetworkStatusContext.Provider value={value}>
-      {children}
-      <OfflineModal
-        visible={isOffline && !modalDismissed}
-        isChecking={isChecking}
-        onCheckConnection={checkConnection}
-        onDismiss={() => setModalDismissed(true)}
-      />
-    </NetworkStatusContext.Provider>
+  return React.createElement(
+    NetworkStatusContext.Provider,
+    { value },
+    children,
+    React.createElement(OfflineModal, {
+      visible: isOffline && !modalDismissed,
+      isChecking,
+      onCheckConnection: checkConnection,
+      onDismiss: () => setModalDismissed(true),
+    }),
   );
 }
 
