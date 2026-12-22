@@ -56,5 +56,8 @@
     "test": "node --experimental-strip-types --test src/**/*.test.js",
     "server": "node ./server/index.js"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "cross-spawn": "7.1.1"
+  }
 }
