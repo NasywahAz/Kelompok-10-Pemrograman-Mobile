@@ -16,10 +16,13 @@ import { useAuth } from "../../contexts/AuthContext";
 import { ConversationListItem } from "../../features/chat/components/ConversationListItem";
 import { useConversations } from "../../features/chat/hooks/useConversations";
 import type { ConversationSummary } from "../../features/chat/types";
+import { OfflineBanner } from "../../components/common/OfflineBanner";
+import { useNetworkStatus } from "../../hooks/useNetworkStatus";
 
 const CONVERSATION_POLL_INTERVAL_MS = 15000;
 
 export default function ChatListRoute() {
+  const { isOffline, isChecking } = useNetworkStatus();
   const { isAuthenticated, isHydrated } = useAuth();
   const {
     conversations,
@@ -31,7 +34,7 @@ export default function ChatListRoute() {
   } = useConversations();
   const openConversation = useCallback((conversationId: string) => {
     router.push({
-      pathname: "/chat/[id]",
+      pathname: "/chat/[id]" as never,
       params: { id: conversationId },
     });
   }, []);
@@ -52,12 +55,18 @@ export default function ChatListRoute() {
         return undefined;
       }
 
+      if (isOffline) {
+        return undefined;
+      }
+
       void refresh();
       const interval = setInterval(() => {
-        void refresh();
+        if (!isOffline) {
+          void refresh();
+        }
       }, CONVERSATION_POLL_INTERVAL_MS);
       return () => clearInterval(interval);
-    }, [isAuthenticated, refresh]),
+    }, [isAuthenticated, isOffline, refresh]),
   );
 
   if (!isHydrated) {
@@ -73,6 +82,11 @@ export default function ChatListRoute() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
+      <OfflineBanner
+        visible={isOffline || isChecking}
+        isChecking={isChecking && !isOffline}
+        onRetry={() => void refresh()}
+      />
       <View style={styles.header}>
         <Text style={styles.title}>Pesan</Text>
         <Text style={styles.subtitle}>Percakapan dengan penjual dan pembeli</Text>

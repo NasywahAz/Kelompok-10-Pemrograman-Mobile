@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { CATEGORIES } from "../../../constants/categories";
 import { PRODUCT_CONDITIONS } from "../../../constants/productConditions";
@@ -157,12 +157,15 @@ export function useSellProduct(enabled: boolean) {
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
   const [isLoadingEditor, setIsLoadingEditor] = useState(false);
   const [isManagingPhotos, setIsManagingPhotos] = useState(false);
+  const loadProductsInProgressRef = useRef(false);
+  const saveInProgressRef = useRef(false);
 
   const loadProducts = useCallback(async () => {
-    if (!enabled) {
+    if (!enabled || loadProductsInProgressRef.current) {
       return;
     }
 
+    loadProductsInProgressRef.current = true;
     setIsLoadingProducts(true);
     try {
       setProducts(await getMyProducts());
@@ -172,6 +175,7 @@ export function useSellProduct(enabled: boolean) {
       console.error("[useSellProduct] Gagal memuat produk milik pengguna:", error);
     } finally {
       setIsLoadingProducts(false);
+      loadProductsInProgressRef.current = false;
     }
   }, [enabled]);
 
@@ -247,6 +251,10 @@ export function useSellProduct(enabled: boolean) {
     created: boolean;
     productName: string;
   }> => {
+    if (saveInProgressRef.current) {
+      throw new Error("Operasi penyimpanan masih berjalan. Tunggu hingga selesai.");
+    }
+    saveInProgressRef.current = true;
     setErrorMessage("");
     const totalImages = existingImages.length + selectedImages.length;
     const validation = validateSellProductForm(form, {
@@ -458,6 +466,7 @@ export function useSellProduct(enabled: boolean) {
       return { created, productName: input.name };
     } finally {
       setIsSaving(false);
+      saveInProgressRef.current = false;
     }
   }, [
     editingProduct,

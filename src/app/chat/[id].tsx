@@ -19,6 +19,8 @@ import { ChatAvatar } from "../../features/chat/components/ChatAvatar";
 import { ChatMessageBubble } from "../../features/chat/components/ChatMessageBubble";
 import { useConversationThread } from "../../features/chat/hooks/useConversationThread";
 import type { ChatMessage } from "../../features/chat/types";
+import { OfflineBanner } from "../../components/common/OfflineBanner";
+import { useNetworkStatus } from "../../hooks/useNetworkStatus";
 
 const MESSAGE_POLL_INTERVAL_MS = 8000;
 
@@ -27,6 +29,7 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 }
 
 export default function ConversationRoute() {
+  const { isOffline, isChecking } = useNetworkStatus();
   const params = useLocalSearchParams<{
     id?: string | string[];
     productId?: string | string[];
@@ -52,12 +55,18 @@ export default function ConversationRoute() {
         return undefined;
       }
 
+      if (isOffline) {
+        return undefined;
+      }
+
       void refresh();
       const interval = setInterval(() => {
-        void refresh();
+        if (!isOffline) {
+          void refresh();
+        }
       }, MESSAGE_POLL_INTERVAL_MS);
       return () => clearInterval(interval);
-    }, [conversationId, isAuthenticated, refresh]),
+    }, [conversationId, isAuthenticated, isOffline, refresh]),
   );
 
   const handleBack = () => {
@@ -151,6 +160,11 @@ export default function ConversationRoute() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
+      <OfflineBanner
+        visible={isOffline || isChecking}
+        isChecking={isChecking && !isOffline}
+        onRetry={() => void refresh()}
+      />
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === "ios" ? "padding" : undefined}

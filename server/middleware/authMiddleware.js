@@ -1,6 +1,95 @@
 const jwt = require('jsonwebtoken');
+const { createClient } = require('@supabase/supabase-js');
 const { JWT_SECRET } = require('../config/config');
+const {
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY,
+} = require('../config/config');
 const { isTokenRevoked } = require('../services/storageService');
+
+let supabaseAuthClient = null;
+
+function getSupabaseAuthClient() {
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
+    throw new Error(
+      'SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be configured on the server.',
+    );
+  }
+
+  if (!supabaseAuthClient) {
+    supabaseAuthClient = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+        global: {
+          fetch: async (input, init = {}) => {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 10000);
+            try {
+              return await fetch(input, {
+                ...init,
+                signal: controller.signal,
+              });
+            } finally {
+              clearTimeout(timeout);
+            }
+          },
+        },
+    });
+  }
+  return supabaseAuthClient;
+}
+
+function getBearerToken(req) {
+  const authHeader = req.headers.authorization || req.headers.Authorization;
+  if (!authHeader) {
+    return null;
+  }
+  const parts = String(authHeader).trim().split(/\s+/);
+  if (parts.length !== 2 || parts[0].toLowerCase() !== 'bearer') {
+    return null;
+  }
+  return parts[1];
+}
+
+async function authenticateSupabaseToken(req, res, next) {
+  const token = getBearerToken(req);
+  if (!token) {
+    return res.status(401).json({
+      status: 'error',
+      message: 'Akses ditolak. Sesi Supabase tidak valid.',
+    });
+  }
+
+  try {
+    const { data, error } = await getSupabaseAuthClient().auth.getUser(token);
+    if (error || !data?.user?.id) {
+      return res.status(401).json({
+        status: 'error',
+        message: 'Token tidak valid atau telah kedaluwarsa.',
+      });
+    }
+
+    req.supabaseUser = data.user;
+    req.user = data.user;
+    return next();
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      return res.status(504).json({
+        status: 'error',
+        message: 'Validasi sesi ke Supabase timeout.',
+      });
+    }
+
+    console.error('[Auth Middleware] Gagal memvalidasi token Supabase.');
+    return res.status(503).json({
+      status: 'error',
+      message: 'Layanan autentikasi sementara tidak dapat dijangkau.',
+    });
+  }
+}
 
 // Middleware Autentikasi JWT (Week 5 - Tahap 3 & 4)
 function authenticateToken(req, res, next) {
@@ -63,4 +152,5 @@ function authenticateToken(req, res, next) {
 
 module.exports = {
   authenticateToken,
+  authenticateSupabaseToken,
 };

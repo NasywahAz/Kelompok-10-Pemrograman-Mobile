@@ -21,6 +21,8 @@ import { BottomNav } from "../components/common/BottomNav";
 import { LocationMap } from "../components/location/LocationMap";
 import { CATEGORIES } from "../constants/categories";
 import { COLORS } from "../constants/colors";
+import { OfflineBanner } from "../components/common/OfflineBanner";
+import { useNetworkStatus } from "../hooks/useNetworkStatus";
 import { PRODUCT_CONDITIONS } from "../constants/productConditions";
 import { useAuth } from "../contexts/AuthContext";
 import {
@@ -34,6 +36,7 @@ import { getCurrentProductLocation } from "../services/location/locationService"
 
 export default function JualScreen() {
   const { isAuthenticated, isHydrated } = useAuth();
+  const { isOffline, isChecking } = useNetworkStatus();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const productsSectionOffset = useRef(0);
   const detailsSectionOffset = useRef(0);
@@ -344,6 +347,11 @@ export default function JualScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
+      <OfflineBanner
+        visible={isOffline || isChecking}
+        isChecking={isChecking && !isOffline}
+        onRetry={() => void loadProducts()}
+      />
       {/* Top Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Jual Barang</Text>
@@ -598,6 +606,16 @@ export default function JualScreen() {
           {errorMessage ? (
             <View style={styles.errorContainer}>
               <Text style={styles.errorText}>⚠️ {errorMessage}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={styles.retryButton}
+                disabled={isLoadingProducts || isSaving || isLoadingEditor}
+                onPress={() => {
+                  void loadProducts();
+                }}
+              >
+                <Text style={styles.retryButtonText}>Coba Lagi</Text>
+              </TouchableOpacity>
             </View>
           ) : null}
 
@@ -1499,6 +1517,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     lineHeight: 18,
+  },
+  retryButton: {
+    alignSelf: "flex-start",
+    marginTop: 8,
+    minHeight: 36,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.accentRed,
+  },
+  retryButtonText: {
+    color: COLORS.accentRed,
+    fontSize: 12,
+    fontWeight: "700",
   },
   validationErrorText: {
     color: COLORS.accentRed,

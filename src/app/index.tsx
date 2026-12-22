@@ -1,4 +1,3 @@
-import NetInfo from "@react-native-community/netinfo";
 import { Redirect, router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -16,6 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BottomNav } from "../components/common/BottomNav";
 import { OfflineBanner } from "../components/common/OfflineBanner";
+import { useNetworkStatus } from "../hooks/useNetworkStatus";
 import { CategorySection } from "../features/home/components/CategorySection";
 import { HomeTopBar } from "../features/home/components/HomeTopBar";
 import { ProductCard } from "../features/home/components/ProductCard";
@@ -53,7 +53,7 @@ export default function HomeScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Week 6 Task 03: State koneksi offline/online
-  const [isOffline, setIsOffline] = useState<boolean>(false);
+  const { isOffline, isChecking: isCheckingConnection } = useNetworkStatus();
   const wasOfflineRef = useRef<boolean>(false);
   const isFetchingRef = useRef<boolean>(false);
   const feedListRef = useRef<FlatList<Product>>(null);
@@ -157,30 +157,20 @@ export default function HomeScreen() {
     }
   }, [foregroundTick, isHydrated, isOffline, loadPrelovedProducts]);
 
-  // Week 6 Task 03: Deteksi perubahan koneksi secara real-time & auto-recovery saat koneksi pulih
   useEffect(() => {
-    const unsubscribe = NetInfo.addEventListener((state) => {
-      const currentlyOffline = state.isConnected === false;
-      setIsOffline(currentlyOffline);
-
-      if (currentlyOffline) {
-        wasOfflineRef.current = true;
-      } else if (state.isConnected === true) {
-        // Jika sebelumnya offline dan sekarang koneksi pulih (online)
-        if (wasOfflineRef.current) {
-          wasOfflineRef.current = false;
-          // Panggil loadPrelovedProducts hanya jika user terverifikasi dan tidak sedang fetching
-          if (isAuthenticatedRef.current && !isFetchingRef.current) {
-            loadPrelovedProducts();
-          }
-        }
+    if (isOffline) {
+      wasOfflineRef.current = true;
+    } else if (wasOfflineRef.current) {
+      wasOfflineRef.current = false;
+      if (
+        isAuthenticatedRef.current &&
+        !isFetchingRef.current &&
+        !isCheckingConnection
+      ) {
+        loadPrelovedProducts();
       }
-    });
-
-    return () => {
-      unsubscribe();
-    };
-  }, [loadPrelovedProducts]);
+    }
+  }, [isOffline, isCheckingConnection, loadPrelovedProducts]);
 
   // Navigasi untuk menu navigasi bawah
   const handleNavPress = (menuName: string) => {
@@ -248,7 +238,7 @@ export default function HomeScreen() {
 
   const handleProductPress = useCallback((product: Product) => {
     router.push({
-      pathname: "/produk/[id]",
+      pathname: "/produk/[id]" as never,
       params: { id: product.id },
     });
   }, []);
@@ -336,7 +326,8 @@ export default function HomeScreen() {
 
       {/* Week 6 Task 03: Banner Indikator Offline */}
       <OfflineBanner
-        visible={isOffline}
+        visible={isOffline || isCheckingConnection}
+        isChecking={isCheckingConnection && !isOffline}
         onRetry={() => loadPrelovedProducts()}
       />
 

@@ -10,6 +10,11 @@ if (typeof process.loadEnvFile === "function") {
 }
 
 const PORT = process.env.PORT || 3000;
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL;
+const SUPABASE_PUBLISHABLE_KEY =
+  process.env.SUPABASE_PUBLISHABLE_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 // Require an explicitly configured secret so tokens cannot be forged with a known fallback.
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -28,6 +33,8 @@ const PUSH_TOKENS_FILE_PATH = path.join(DATA_DIR, "push_tokens.json");
 module.exports = {
   PORT,
   JWT_SECRET,
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY,
   DATA_DIR,
   USERS_FILE_PATH,
   REVOKED_TOKENS_FILE_PATH,

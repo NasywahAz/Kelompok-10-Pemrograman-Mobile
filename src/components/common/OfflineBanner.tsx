@@ -10,12 +10,14 @@ export interface OfflineBannerProps {
   visible?: boolean;
   message?: string;
   onRetry?: () => void;
+  isChecking?: boolean;
 }
 
 export function OfflineBanner({
   visible = true,
   message = '⚠️ Tidak ada koneksi internet. Mode offline aktif.',
   onRetry,
+  isChecking = false,
 }: OfflineBannerProps) {
   if (!visible) {
     return null;
@@ -23,7 +25,9 @@ export function OfflineBanner({
 
   return (
     <View style={styles.offlineBanner}>
-      <Text style={styles.offlineBannerText}>{message}</Text>
+      <Text style={styles.offlineBannerText}>
+        {isChecking ? 'Memeriksa koneksi internet...' : message}
+      </Text>
       {onRetry && (
         <TouchableOpacity
           style={styles.retryButton}

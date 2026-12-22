@@ -25,6 +25,7 @@ export default function RegisterScreen() {
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string>('');
 
   // Jika pengguna sudah terautentikasi di global state, arahkan ke beranda
   React.useEffect(() => {
@@ -34,6 +35,7 @@ export default function RegisterScreen() {
   }, [isHydrated, isAuthenticated]);
 
   const handleRegister = async () => {
+    setErrorMessage('');
     if (!isHydrated) {
       Alert.alert('Mohon Tunggu', 'Sesi autentikasi sedang diperiksa. Silakan coba lagi.');
       return;
@@ -109,7 +111,14 @@ export default function RegisterScreen() {
       });
 
       if (error) {
-        Alert.alert('Gagal Daftar', error.message || 'Gagal melakukan registrasi.');
+        const message =
+          error.message?.toLowerCase().includes('already registered')
+            ? 'Email sudah terdaftar. Gunakan email lain atau masuk.'
+            : error.message?.toLowerCase().includes('rate limit')
+              ? 'Terlalu banyak percobaan registrasi. Coba lagi beberapa saat.'
+              : 'Registrasi gagal. Periksa data Anda lalu coba lagi.';
+        setErrorMessage(message);
+        Alert.alert('Gagal Daftar', message);
         return;
       }
 
@@ -147,6 +156,9 @@ export default function RegisterScreen() {
       ]);
     } catch (error) {
       console.error('[Register] Terjadi kesalahan saat registrasi:', error);
+      setErrorMessage(
+        'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi internet Anda.',
+      );
       Alert.alert(
         'Koneksi Gagal',
         'Tidak dapat terhubung ke layanan autentikasi. Pastikan koneksi internet Anda tersedia.'
@@ -182,6 +194,11 @@ export default function RegisterScreen() {
 
           {/* Form Input */}
           <View style={styles.formContainer}>
+            {errorMessage ? (
+              <View style={styles.errorContainer}>
+                <Text style={styles.errorText}>{errorMessage}</Text>
+              </View>
+            ) : null}
             {/* Input Nama Lengkap */}
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Nama Lengkap</Text>
@@ -316,6 +333,19 @@ const styles = StyleSheet.create({
   },
   formContainer: {
     gap: 16,
+  },
+  errorContainer: {
+    backgroundColor: '#FDEDEC',
+    borderWidth: 1,
+    borderColor: '#FFD3CF',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  errorText: {
+    color: '#A33A32',
+    fontSize: 13,
+    lineHeight: 18,
   },
   inputGroup: {
     gap: 6,

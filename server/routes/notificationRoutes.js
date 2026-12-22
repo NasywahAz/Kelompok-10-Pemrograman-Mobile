@@ -1,10 +1,16 @@
 const express = require('express');
-const { registerDeviceToken } = require('../controllers/notificationController');
-const { authenticateToken } = require('../middleware/authMiddleware');
+const {
+  registerDeviceToken,
+  removeDeviceToken,
+} = require('../controllers/notificationController');
+const {
+  authenticateSupabaseToken,
+} = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
-// Endpoint POST /api/notifications/register-token untuk mendaftarkan token push perangkat (dilindungi dengan JWT)
-router.post('/register-token', authenticateToken, registerDeviceToken);
+// Push-token endpoints use the validated Supabase access token as the identity source.
+router.post('/register-token', authenticateSupabaseToken, registerDeviceToken);
+router.delete('/register-token', authenticateSupabaseToken, removeDeviceToken);
 
 module.exports = router;

@@ -16,6 +16,8 @@ import {
   getProductDetail,
 } from "../../features/product/services/productService";
 import type { Product } from "../../types/product";
+import { OfflineBanner } from "../../components/common/OfflineBanner";
+import { useNetworkStatus } from "../../hooks/useNetworkStatus";
 
 type DetailLoadState = "loading" | "ready" | "empty" | "error";
 
@@ -26,6 +28,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default function ProductDetailRoute() {
+  const { isOffline, isChecking } = useNetworkStatus();
   const { id: routeId } = useLocalSearchParams<{ id?: string | string[] }>();
   const productId = Array.isArray(routeId) ? routeId[0] : routeId;
   const { isAuthenticated, isHydrated } = useAuth();
@@ -124,7 +127,7 @@ export default function ProductDetailRoute() {
         product.id,
       );
       router.push({
-        pathname: "/chat/[id]",
+        pathname: "/chat/[id]" as never,
         params: {
           id: conversationId,
           productId: product.id,
@@ -220,6 +223,11 @@ export default function ProductDetailRoute() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <OfflineBanner
+        visible={isOffline || isChecking}
+        isChecking={isChecking && !isOffline}
+        onRetry={handleRetry}
+      />
       <ProductDetailView
         product={product}
         isOwner={isOwner}

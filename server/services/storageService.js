@@ -187,6 +187,22 @@ function getPushTokensByUser(userId) {
   );
 }
 
+function removePushToken(userId, token) {
+  const tokens = readPushTokens();
+  const nextTokens = tokens.filter(
+    (item) =>
+      !(
+        String(item.userId) === String(userId) &&
+        item.token === token
+      ),
+  );
+  if (nextTokens.length === tokens.length) {
+    return false;
+  }
+  writePushTokens(nextTokens);
+  return true;
+}
+
 module.exports = {
   initStorage,
   initUsersStorage,
@@ -200,4 +216,5 @@ module.exports = {
   writePushTokens,
   registerPushToken,
   getPushTokensByUser,
+  removePushToken,
 };

@@ -149,12 +149,29 @@ function getFriendlyProductsErrorMessage(error: {
  */
 export async function fetchPrelovedProducts(): Promise<FetchProductsResult> {
   try {
-    const { data, error } = await supabase
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    const request = supabase
       .from('products')
       .select(PRODUCT_LIST_SELECT)
       .eq('status', 'active')
       .order('created_at', { ascending: false })
       .order('id', { ascending: false });
+    const timeoutRequest = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(
+        () => reject(new Error('TIMEOUT_REQUEST_PRODUK')),
+        20000,
+      );
+    });
+
+    let response;
+    try {
+      response = await Promise.race([request, timeoutRequest]);
+    } finally {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+      }
+    }
+    const { data, error } = response;
 
     if (error) {
       console.error('[apiClient] Gagal mengambil produk dari Supabase:', error);
@@ -173,6 +190,13 @@ export async function fetchPrelovedProducts(): Promise<FetchProductsResult> {
     };
   } catch (error) {
     console.error('[apiClient] Terjadi kesalahan tak terduga saat memuat produk:', error);
+    if (error instanceof Error && error.message === 'TIMEOUT_REQUEST_PRODUK') {
+      return {
+        success: false,
+        errorMessage:
+          'Memuat produk terlalu lama. Periksa koneksi lalu coba lagi.',
+      };
+    }
     return {
       success: false,
       errorMessage:

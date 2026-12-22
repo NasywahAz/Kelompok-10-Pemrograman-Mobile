@@ -4,6 +4,12 @@ import { isRunningInExpoGo } from 'expo';
 import { Platform } from 'react-native';
 import { API_REGISTER_PUSH_TOKEN_URL } from '../api/endpoints';
 
+interface PushTokenResponse {
+  status?: string;
+  message?: string;
+  data?: unknown;
+}
+
 export interface RegisterPushTokenResult {
   success: boolean;
   token?: string;
@@ -126,18 +132,26 @@ export async function sendPushTokenToBackend(
   }
 
   try {
-    const response = await fetch(API_REGISTER_PUSH_TOKEN_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${authToken}`,
-      },
-      body: JSON.stringify({
-        token: pushToken,
-      }),
-    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    let response: Response;
+    try {
+      response = await fetch(API_REGISTER_PUSH_TOKEN_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          token: pushToken,
+        }),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
 
-    let data: any = null;
+    let data: PushTokenResponse | null = null;
     try {
       data = await response.json();
     } catch {
@@ -160,9 +174,13 @@ export async function sendPushTokenToBackend(
     };
   } catch (networkError) {
     console.error('[PushNotification] Gagal mengirim token ke backend:', networkError);
+    const timedOut =
+      networkError instanceof Error && networkError.name === 'AbortError';
     return {
       success: false,
-      message: 'Koneksi ke server gagal saat mendaftarkan token.',
+      message: timedOut
+        ? 'Server terlalu lama merespons saat mendaftarkan token.'
+        : 'Koneksi ke server gagal saat mendaftarkan token.',
       isPlatformSupported: true,
     };
   }
