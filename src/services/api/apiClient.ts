@@ -1,5 +1,10 @@
 import { supabase } from '../supabase/supabaseClient';
 import {
+  classifyApiError,
+  retrySafeRead,
+  withTimeout,
+} from '../../utils/apiReliability';
+import {
   Product,
   ProductImage,
   ProductSeller,
@@ -118,6 +123,21 @@ export function mapSupabaseProductToUi(item: RawProductPayload): Product {
   };
 }
 
+function isValidRawProductRow(item: unknown): item is RawProductPayload {
+  if (!item || typeof item !== "object") return false;
+  const row = item as Record<string, unknown>;
+  return (
+    typeof row.id === "string" &&
+    typeof row.seller_id === "string" &&
+    typeof row.name === "string" &&
+    typeof row.category === "string" &&
+    typeof row.condition === "string" &&
+    (typeof row.price === "number" || typeof row.price === "string") &&
+    (row.status === "draft" || row.status === "active" || row.status === "sold") &&
+    typeof row.created_at === "string"
+  );
+}
+
 function getFriendlyProductsErrorMessage(error: {
   message?: string;
   code?: string;
@@ -158,39 +178,47 @@ function getFriendlyProductsErrorMessage(error: {
  */
 export async function fetchPrelovedProducts(): Promise<FetchProductsResult> {
   try {
-    let timeoutId: ReturnType<typeof setTimeout> | null = null;
-    const request = supabase
-      .from('products')
-      .select(PRODUCT_LIST_SELECT)
-      .eq('status', 'active')
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false });
-    const timeoutRequest = new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(
-        () => reject(new Error('TIMEOUT_REQUEST_PRODUK')),
-        20000,
-      );
-    });
-
-    let response;
-    try {
-      response = await Promise.race([request, timeoutRequest]);
-    } finally {
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-      }
-    }
+    const response = await retrySafeRead(
+      () =>
+        withTimeout(
+          supabase
+            .from('products')
+            .select(PRODUCT_LIST_SELECT)
+            .eq('status', 'active')
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false }),
+          20000,
+          'Memuat katalog terlalu lama.',
+        ),
+      { attempts: 2, delayMs: 500 },
+    );
     const { data, error } = response;
 
     if (error) {
-      console.error('[apiClient] Gagal mengambil produk dari Supabase:', error);
+      console.error('[apiClient] Gagal mengambil produk dari Supabase.');
       return {
         success: false,
-        errorMessage: getFriendlyProductsErrorMessage(error),
+        errorMessage: classifyApiError(
+          error,
+          getFriendlyProductsErrorMessage(error),
+        ),
       };
     }
 
-    const rawRows = (data ?? []) as RawProductPayload[];
+    if (!Array.isArray(data)) {
+      return {
+        success: false,
+        errorMessage: "Server mengembalikan format katalog produk yang tidak valid.",
+      };
+    }
+    if (!data.every(isValidRawProductRow)) {
+      console.error("[apiClient] Invalid product row received.");
+      return {
+        success: false,
+        errorMessage: "Sebagian data produk tidak valid. Silakan coba lagi.",
+      };
+    }
+    const rawRows = data;
     const mappedProducts: Product[] = rawRows.map(mapSupabaseProductToUi);
 
     return {
@@ -198,22 +226,13 @@ export async function fetchPrelovedProducts(): Promise<FetchProductsResult> {
       data: mappedProducts,
     };
   } catch (error) {
-    console.error('[apiClient] Terjadi kesalahan tak terduga saat memuat produk:', error);
-    if (error instanceof Error && error.message === 'TIMEOUT_REQUEST_PRODUK') {
-      return {
-        success: false,
-        errorMessage:
-          'Memuat produk terlalu lama. Periksa koneksi lalu coba lagi.',
-      };
-    }
+    console.error('[apiClient] Failed to load products.');
     return {
       success: false,
-      errorMessage:
-        error instanceof Error &&
-        (error.message.toLowerCase().includes('fetch') ||
-          error.message.toLowerCase().includes('network'))
-          ? 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda dan coba lagi.'
-          : 'Terjadi kesalahan saat memproses data produk.',
+      errorMessage: classifyApiError(
+        error,
+        'Terjadi kesalahan saat memproses data produk.',
+      ),
     };
   }
 }

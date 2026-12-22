@@ -1138,6 +1138,13 @@ export default function JualScreen() {
           validationPrompt !== null && successfulUploadProductName === null
         }
         animationType="fade"
+        supportedOrientations={[
+          "portrait",
+          "portrait-upside-down",
+          "landscape",
+          "landscape-left",
+          "landscape-right",
+        ]}
         onRequestClose={() => setValidationPrompt(null)}
       >
         <ScrollView
@@ -1194,6 +1201,13 @@ export default function JualScreen() {
           successfulUploadProductName !== null && validationPrompt === null
         }
         animationType="fade"
+        supportedOrientations={[
+          "portrait",
+          "portrait-upside-down",
+          "landscape",
+          "landscape-left",
+          "landscape-right",
+        ]}
         onRequestClose={() => void handleSuccessfulUploadConfirmation()}
       >
         <ScrollView
@@ -1238,6 +1252,13 @@ export default function JualScreen() {
           successfulUploadProductName === null
         }
         animationType="fade"
+        supportedOrientations={[
+          "portrait",
+          "portrait-upside-down",
+          "landscape",
+          "landscape-left",
+          "landscape-right",
+        ]}
         onRequestClose={handleCancelDelete}
       >
         <ScrollView

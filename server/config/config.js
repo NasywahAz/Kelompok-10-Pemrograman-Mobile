@@ -10,6 +10,25 @@ if (typeof process.loadEnvFile === "function") {
 }
 
 const PORT = process.env.PORT || 3000;
+if (!/^\d+$/.test(String(PORT)) || Number(PORT) < 1 || Number(PORT) > 65535) {
+  throw new Error("PORT must be a valid TCP port number.");
+}
+const NODE_ENV = process.env.NODE_ENV || "development";
+const configuredCorsOrigins = (process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const CORS_ORIGINS =
+  configuredCorsOrigins.length > 0
+    ? configuredCorsOrigins
+    : NODE_ENV === "production"
+      ? []
+      : [
+          "http://localhost:8081",
+          "http://localhost:19006",
+          "http://127.0.0.1:8081",
+          "http://127.0.0.1:19006",
+        ];
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY =
   process.env.SUPABASE_PUBLISHABLE_KEY ||
@@ -60,6 +79,8 @@ if (
 
 module.exports = {
   PORT,
+  NODE_ENV,
+  CORS_ORIGINS,
   JWT_SECRET,
   SUPABASE_URL,
   SUPABASE_PUBLISHABLE_KEY,

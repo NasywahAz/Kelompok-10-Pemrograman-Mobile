@@ -13,6 +13,7 @@ import { supabase } from '../services/supabase/supabaseClient';
 import { deleteAuthSession } from '../services/storage/secureStorage';
 import { unregisterPushTokensForUser } from '../services/notifications/notificationHandler';
 import { useAppLifecycle } from '../hooks/useAppLifecycle';
+import { withTimeout, classifyApiError } from '../utils/apiReliability';
 
 export interface AuthUser {
   id: string;
@@ -151,13 +152,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const refreshPromise = (async (): Promise<AuthSession | null> => {
       const requestRevision = authStateRevisionRef.current;
       try {
-        const { data, error } = await supabase.auth.getSession();
+        const { data, error } = await withTimeout(
+          supabase.auth.getSession(),
+          10000,
+          'Memulihkan sesi terlalu lama.',
+        );
         if (error) {
-          console.error('[AuthContext] Gagal membaca sesi Supabase:', error);
+          console.error('[AuthContext] Gagal membaca sesi Supabase.');
           if (requestRevision !== authStateRevisionRef.current) {
             return currentSessionRef.current;
           }
-          clearAuthState();
+          const message = classifyApiError(error, 'Sesi login tidak dapat diperiksa.');
+          if (message.includes('berakhir') || message.includes('ditolak')) {
+            clearAuthState();
+          }
           return null;
         }
 
@@ -166,12 +174,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         return applySupabaseSession(data.session);
-      } catch (error) {
-        console.error('[AuthContext] Gagal memulihkan sesi Supabase:', error);
+      } catch {
+        console.error('[AuthContext] Gagal memulihkan sesi Supabase.');
         if (requestRevision !== authStateRevisionRef.current) {
           return currentSessionRef.current;
         }
-        clearAuthState();
+        // Network/timeout failure should not destroy a previously valid local session.
+        console.warn('[AuthContext] Transient session refresh failure.');
         return null;
       } finally {
         if (isMountedRef.current) {
@@ -264,7 +273,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const results = await Promise.allSettled([
       (async () => {
-        const { error } = await supabase.auth.signOut({ scope: 'local' });
+        const { error } = await withTimeout(
+          supabase.auth.signOut({ scope: 'local' }),
+          10000,
+          'Logout terlalu lama.',
+        );
         if (error) {
           throw error;
         }

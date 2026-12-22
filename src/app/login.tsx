@@ -16,6 +16,7 @@ import { router } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../services/supabase/supabaseClient';
 import { COLORS } from '../constants/colors';
+import { classifyApiError, withTimeout } from '../utils/apiReliability';
 
 function getFriendlyLoginErrorMessage(error: { message?: string; status?: number }): string {
   const rawMessage = (error.message || '').toLowerCase();
@@ -90,10 +91,14 @@ export default function LoginScreen() {
     setIsLoading(true);
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: trimmedEmail,
-        password,
-      });
+      const { data, error } = await withTimeout(
+        supabase.auth.signInWithPassword({
+          email: trimmedEmail,
+          password,
+        }),
+        15000,
+        'Login terlalu lama.',
+      );
 
       if (error) {
         const friendlyMessage = getFriendlyLoginErrorMessage(error);
@@ -127,9 +132,11 @@ export default function LoginScreen() {
         },
       ]);
     } catch (error) {
-      console.error('[Login] Terjadi kesalahan saat login:', error);
-      const networkErrorMessage =
-        'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi internet Anda.';
+      console.error('[Login] Terjadi kesalahan saat login.');
+      const networkErrorMessage = classifyApiError(
+        error,
+        'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi internet Anda.',
+      );
       setErrorMessage(networkErrorMessage);
       Alert.alert('Koneksi Gagal', networkErrorMessage);
     } finally {

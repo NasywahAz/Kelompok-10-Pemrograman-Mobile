@@ -7,6 +7,11 @@ import type {
   ConversationSummary,
   ConversationThread,
 } from "../types";
+import { classifyApiError, withTimeout } from "../../../utils/apiReliability";
+
+function safeChatError(error: unknown, fallback: string): Error {
+  return new Error(classifyApiError(error, fallback));
+}
 
 interface ConversationRow {
   id: string;
@@ -230,19 +235,23 @@ export async function getConversationSummaries(): Promise<{
   conversations: ConversationSummary[];
 }> {
   const currentProfileId = await getCurrentProfileId();
-  const { data, error } = await supabase
-    .from("conversations")
-    .select(
-      "id, user_one_id, user_two_id, last_message_at, created_at, messages(id, conversation_id, sender_id, conversation_product_id, body, is_read, created_at)",
-    )
-    .order("created_at", { ascending: false, referencedTable: "messages" })
-    .order("id", { ascending: false, referencedTable: "messages" })
-    .limit(1, { referencedTable: "messages" })
-    .order("last_message_at", { ascending: false, nullsFirst: false })
-    .order("id", { ascending: false });
+  const { data, error } = await withTimeout(
+    supabase
+      .from("conversations")
+      .select(
+        "id, user_one_id, user_two_id, last_message_at, created_at, messages(id, conversation_id, sender_id, conversation_product_id, body, is_read, created_at)",
+      )
+      .order("created_at", { ascending: false, referencedTable: "messages" })
+      .order("id", { ascending: false, referencedTable: "messages" })
+      .limit(1, { referencedTable: "messages" })
+      .order("last_message_at", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false }),
+    15000,
+    "Memuat daftar percakapan terlalu lama.",
+  );
 
   if (error) {
-    throw new Error(`Gagal memuat daftar percakapan: ${error.message}`);
+    throw safeChatError(error, "Gagal memuat daftar percakapan.");
   }
 
   const rows = (data ?? []) as ConversationRow[];
@@ -327,14 +336,18 @@ export async function getConversationThread(
   preferredProductId?: string,
 ): Promise<ConversationThread> {
   const currentProfileId = await getCurrentProfileId();
-  const { data, error } = await supabase
-    .from("conversations")
-    .select("id, user_one_id, user_two_id, last_message_at, created_at")
-    .eq("id", conversationId)
-    .maybeSingle();
+  const { data, error } = await withTimeout(
+    supabase
+      .from("conversations")
+      .select("id, user_one_id, user_two_id, last_message_at, created_at")
+      .eq("id", conversationId)
+      .maybeSingle(),
+    15000,
+    "Memuat percakapan terlalu lama.",
+  );
 
   if (error) {
-    throw new Error(`Gagal memuat percakapan: ${error.message}`);
+    throw safeChatError(error, "Gagal memuat percakapan.");
   }
   if (!data) {
     throw new Error("Percakapan tidak ditemukan atau tidak dapat diakses.");
@@ -412,21 +425,25 @@ export async function sendConversationMessage(
     throw new Error("Pesan tidak boleh kosong.");
   }
 
-  const { data, error } = await supabase
-    .from("messages")
-    .insert({
-      conversation_id: conversationId,
-      sender_id: senderId,
-      conversation_product_id: conversationProductId,
-      body: trimmedBody,
-    })
-    .select(
-      "id, conversation_id, sender_id, conversation_product_id, body, is_read, created_at",
-    )
-    .single();
+  const { data, error } = await withTimeout(
+    supabase
+      .from("messages")
+      .insert({
+        conversation_id: conversationId,
+        sender_id: senderId,
+        conversation_product_id: conversationProductId,
+        body: trimmedBody,
+      })
+      .select(
+        "id, conversation_id, sender_id, conversation_product_id, body, is_read, created_at",
+      )
+      .single(),
+    15000,
+    "Mengirim pesan terlalu lama.",
+  );
 
   if (error) {
-    throw new Error(`Gagal mengirim pesan: ${error.message}`);
+    throw safeChatError(error, "Gagal mengirim pesan.");
   }
 
   const message = mapMessage(data as MessageRow);

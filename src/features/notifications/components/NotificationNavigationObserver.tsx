@@ -16,12 +16,12 @@ export function NotificationNavigationObserver() {
         try {
           if (target.type === "new_message") {
             router.push({
-              pathname: "/chat/[id]",
+              pathname: "/chat/[id]" as never,
               params: { id: target.id },
             });
           } else {
             router.push({
-              pathname: "/produk/[id]",
+              pathname: "/produk/[id]" as never,
               params: { id: target.id },
             });
           }

@@ -9,4 +9,11 @@ export const COLORS = {
   mutedText: '#5B6F7A',
   border: '#E8EBE9',
   cardShadow: '#000000',
-};
+  successText: '#256B4B',
+  errorBackground: '#FDEDEC',
+  errorBorder: '#FFD3CF',
+  errorText: '#A33A32',
+  warningBackground: '#FFF3CD',
+  warningBorder: '#FFEEBA',
+  warningText: '#856404',
+} as const;

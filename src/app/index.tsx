@@ -225,18 +225,6 @@ export default function HomeScreen() {
     }
   }, [isOffline, isCheckingConnection, loadPrelovedProducts]);
 
-  // Navigasi untuk menu navigasi bawah
-  const handleNavPress = (menuName: string) => {
-    if (menuName === "Profil") {
-      router.push("/profil");
-      return;
-    }
-    Alert.alert(
-      "Info",
-      `Fitur ${menuName} akan tersedia pada tahap berikutnya.`,
-    );
-  };
-
   // Keep product cards bounded while adding columns in wide/landscape layouts.
   const isWideViewport = windowWidth > windowHeight || windowWidth >= 600;
   const currentWidth = Math.min(
@@ -374,7 +362,6 @@ export default function HomeScreen() {
       <HomeTopBar
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        onCartPress={() => handleNavPress("Keranjang")}
       />
 
       {/* Week 6 Task 03: Banner Indikator Offline */}

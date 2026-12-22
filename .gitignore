@@ -46,3 +46,5 @@ example
 # Runtime push-token storage (legacy tracked file is retained for migration only)
 /server/data/private/push_tokens.json
 /server/data/private/push_tokens.json.*.tmp
+/server/data/users.json
+/server/data/revoked_tokens.json

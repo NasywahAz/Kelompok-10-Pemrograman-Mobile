@@ -164,7 +164,7 @@ export function BottomNav({ activeTab, onTabPress }: BottomNavProps) {
     }
 
     if (tab === 'Chat') {
-      router.push('../chat');
+      router.push('/chat' as never);
       return;
     }
 

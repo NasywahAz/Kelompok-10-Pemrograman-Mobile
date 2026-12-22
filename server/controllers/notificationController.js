@@ -53,7 +53,7 @@ async function registerDeviceToken(req, res) {
       message: 'Token perangkat berhasil didaftarkan.',
     });
   } catch (error) {
-    console.error('[Notification Controller] Gagal mendaftarkan token perangkat:', error);
+    console.error('[Notification Controller] Gagal mendaftarkan token perangkat.');
     return res.status(500).json({
       status: 'error',
       message: 'Terjadi kesalahan pada server saat mendaftarkan token perangkat.',

@@ -3,6 +3,7 @@ import { ProductLocation } from "../../types/location";
 import {
   requestLocationPermission,
 } from "./locationPermission";
+import { withTimeout } from "../../utils/apiReliability";
 
 export type CurrentLocationResult =
   | { success: true; data: ProductLocation }
@@ -95,10 +96,14 @@ export async function getCurrentProductLocation(): Promise<CurrentLocationResult
 
     let address = "";
     try {
-      const results = await Location.reverseGeocodeAsync({
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-      });
+      const results = await withTimeout(
+        Location.reverseGeocodeAsync({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        }),
+        7000,
+        "Reverse geocoding terlalu lama.",
+      );
       const place = results[0];
       if (place) {
         address = [place.district, place.city, place.region]

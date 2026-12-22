@@ -3,7 +3,6 @@ import {
   Platform,
   StyleSheet,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { COLORS } from '../../../constants/colors';
@@ -43,44 +42,14 @@ function SearchIcon({ size = 16, color = COLORS.mutedText }: IconProps) {
   );
 }
 
-function CartIcon({ size = 22, color = COLORS.darkText }: IconProps) {
-  return (
-    <View style={{ width: size, height: size, justifyContent: 'center', alignItems: 'center' }}>
-      <View
-        style={{
-          width: size * 0.44,
-          height: size * 0.3,
-          borderTopLeftRadius: size * 0.22,
-          borderTopRightRadius: size * 0.22,
-          borderWidth: 1.8,
-          borderBottomWidth: 0,
-          borderColor: color,
-          marginBottom: -1,
-        }}
-      />
-      <View
-        style={{
-          width: size * 0.84,
-          height: size * 0.54,
-          borderWidth: 1.8,
-          borderColor: color,
-          borderRadius: 3,
-          backgroundColor: 'transparent',
-        }}
-      />
-    </View>
-  );
-}
-
 export interface HomeTopBarProps {
   searchQuery: string;
   onSearchChange: (text: string) => void;
-  onCartPress: () => void;
 }
 
 const PADDING = 12;
 
-export function HomeTopBar({ searchQuery, onSearchChange, onCartPress }: HomeTopBarProps) {
+export function HomeTopBar({ searchQuery, onSearchChange }: HomeTopBarProps) {
   return (
     <View style={styles.topBar}>
       <View style={styles.searchBar}>
@@ -96,19 +65,6 @@ export function HomeTopBar({ searchQuery, onSearchChange, onCartPress }: HomeTop
           returnKeyType="search"
         />
       </View>
-
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel="Keranjang"
-        accessibilityHint="Buka keranjang belanja"
-        style={styles.cartButton}
-        activeOpacity={0.7}
-        onPress={onCartPress}
-      >
-        <CartIcon size={18} color={COLORS.darkText} />
-        {/* Accent Red Notification Badge */}
-        <View style={styles.cartBadge} />
-      </TouchableOpacity>
     </View>
   );
 }
@@ -151,22 +107,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.darkText,
     paddingVertical: 0,
-  },
-  cartButton: {
-    marginLeft: 8,
-    width: 44,
-    height: 44,
-    position: 'relative',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  cartBadge: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.accentRed,
   },
 });

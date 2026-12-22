@@ -93,7 +93,7 @@ async function register(req, res) {
       },
     });
   } catch (error) {
-    console.error('[Register Error] Gagal memproses registrasi:', error);
+    console.error('[Register Error] Gagal memproses registrasi.');
     return res.status(500).json({
       status: 'error',
       message: 'Terjadi kesalahan pada server saat memproses registrasi.',
@@ -170,7 +170,7 @@ async function login(req, res) {
       },
     });
   } catch (error) {
-    console.error('[Login Error] Gagal memproses login:', error);
+    console.error('[Login Error] Gagal memproses login.');
     return res.status(500).json({
       status: 'error',
       message: 'Terjadi kesalahan pada server saat memproses login.',
@@ -191,7 +191,7 @@ function logout(req, res) {
       message: 'Logout berhasil. Token telah dicabut.',
     });
   } catch (error) {
-    console.error('[Logout Error] Gagal memproses logout:', error);
+    console.error('[Logout Error] Gagal memproses logout.');
     return res.status(500).json({
       status: 'error',
       message: 'Terjadi kesalahan pada server saat memproses logout.',

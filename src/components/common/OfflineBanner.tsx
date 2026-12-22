@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { COLORS } from '../../constants/colors';
 
 export interface OfflineBannerProps {
   visible?: boolean;
@@ -24,7 +25,11 @@ export function OfflineBanner({
   }
 
   return (
-    <View style={styles.offlineBanner}>
+    <View
+      style={styles.offlineBanner}
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+    >
       <Text style={styles.offlineIcon}>⌁</Text>
       <Text style={styles.offlineBannerText}>
         {isChecking ? 'Memeriksa koneksi internet...' : message}
@@ -33,6 +38,10 @@ export function OfflineBanner({
         <TouchableOpacity
           style={styles.retryButton}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Coba lagi koneksi internet"
+          accessibilityState={{ disabled: isChecking, busy: isChecking }}
+          disabled={isChecking}
           onPress={onRetry}
         >
           <Text style={styles.retryButtonText}>Coba Lagi</Text>
@@ -44,9 +53,9 @@ export function OfflineBanner({
 
 const styles = StyleSheet.create({
   offlineBanner: {
-    backgroundColor: '#FFF3CD',
+    backgroundColor: COLORS.warningBackground,
     borderBottomWidth: 1,
-    borderBottomColor: '#FFEEBA',
+    borderBottomColor: COLORS.warningBorder,
     paddingVertical: 7,
     paddingHorizontal: 16,
     flexDirection: 'row',
@@ -55,25 +64,25 @@ const styles = StyleSheet.create({
   },
   offlineBannerText: {
     fontSize: 12,
-    color: '#856404',
+    color: COLORS.warningText,
     fontWeight: '500',
     textAlign: 'center',
   },
   offlineIcon: {
     marginRight: 7,
     fontSize: 16,
-    color: '#856404',
+    color: COLORS.warningText,
   },
   retryButton: {
     marginLeft: 10,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    backgroundColor: '#FFE8A1',
+    backgroundColor: COLORS.warningBorder,
     borderRadius: 4,
   },
   retryButtonText: {
     fontSize: 11,
-    color: '#856404',
+    color: COLORS.warningText,
     fontWeight: '600',
   },
 });

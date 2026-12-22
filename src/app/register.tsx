@@ -16,6 +16,7 @@ import { router } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../services/supabase/supabaseClient';
 import { COLORS } from '../constants/colors';
+import { classifyApiError, withTimeout } from '../utils/apiReliability';
 
 export default function RegisterScreen() {
   const { isAuthenticated, isHydrated } = useAuth();
@@ -99,16 +100,20 @@ export default function RegisterScreen() {
     isRegisteringRef.current = true;
 
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email: trimmedEmail,
-        password,
-        options: {
-          data: {
-            username: normalizedUsername,
-            name: trimmedName,
+      const { data, error } = await withTimeout(
+        supabase.auth.signUp({
+          email: trimmedEmail,
+          password,
+          options: {
+            data: {
+              username: normalizedUsername,
+              name: trimmedName,
+            },
           },
-        },
-      });
+        }),
+        15000,
+        'Registrasi terlalu lama.',
+      );
 
       if (error) {
         const message =
@@ -155,9 +160,12 @@ export default function RegisterScreen() {
         { text: 'OK', onPress: () => router.replace('/login') },
       ]);
     } catch (error) {
-      console.error('[Register] Terjadi kesalahan saat registrasi:', error);
+      console.error('[Register] Terjadi kesalahan saat registrasi.');
       setErrorMessage(
-        'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi internet Anda.',
+        classifyApiError(
+          error,
+          'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi internet Anda.',
+        ),
       );
       Alert.alert(
         'Koneksi Gagal',

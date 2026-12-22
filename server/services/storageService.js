@@ -41,7 +41,7 @@ function readUsers() {
     const rawData = fs.readFileSync(USERS_FILE_PATH, "utf8");
     return JSON.parse(rawData);
   } catch (error) {
-    console.error("[Storage Error] Gagal membaca users.json:", error);
+    console.error("[Storage Error] Gagal membaca data pengguna.");
     return [];
   }
 }
@@ -53,7 +53,7 @@ function writeUsers(users) {
   try {
     fs.writeFileSync(USERS_FILE_PATH, JSON.stringify(users, null, 2), "utf8");
   } catch (error) {
-    console.error("[Storage Error] Gagal menulis users.json:", error);
+    console.error("[Storage Error] Gagal menulis data pengguna.");
     throw error;
   }
 }
@@ -67,7 +67,7 @@ function readRevokedTokens() {
 
     return JSON.parse(rawData);
   } catch (error) {
-    console.error("[Storage Error] Gagal membaca revoked_tokens.json:", error);
+    console.error("[Storage Error] Gagal membaca daftar token dicabut.");
 
     return [];
   }
@@ -84,7 +84,7 @@ function writeRevokedTokens(tokens) {
       "utf8",
     );
   } catch (error) {
-    console.error("[Storage Error] Gagal menulis revoked_tokens.json:", error);
+    console.error("[Storage Error] Gagal menulis daftar token dicabut.");
 
     throw error;
   }

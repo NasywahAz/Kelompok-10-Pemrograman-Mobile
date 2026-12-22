@@ -4,6 +4,11 @@ import {
   mapSupabaseProductToUi,
 } from "../../../services/api/apiClient";
 import type { Product, RawProductPayload } from "../../../types/product";
+import { classifyApiError, withTimeout } from "../../../utils/apiReliability";
+
+function safeProductError(error: unknown, fallback: string): Error {
+  return new Error(classifyApiError(error, fallback));
+}
 
 const PRODUCT_SELECT = `
   id,
@@ -159,17 +164,33 @@ export async function getMyProducts(): Promise<Product[]> {
 }
 
 export async function getProductDetail(productId: string): Promise<Product> {
-  const { data, error } = await supabase
-    .from("products")
-    .select(PRODUCT_SELECT)
-    .eq("id", productId)
-    .maybeSingle();
+  const { data, error } = await withTimeout(
+    supabase
+      .from("products")
+      .select(PRODUCT_SELECT)
+      .eq("id", productId)
+      .maybeSingle(),
+    15000,
+    "Memuat detail produk terlalu lama.",
+  );
 
   if (error) {
-    throw new Error(`Gagal memuat detail produk: ${error.message}`);
+    throw safeProductError(error, "Gagal memuat detail produk.");
   }
   if (!data) {
     throw new Error("Produk tidak ditemukan atau tidak dapat diakses.");
+  }
+  const row = data as Record<string, unknown>;
+  if (
+    typeof row.id !== "string" ||
+    typeof row.seller_id !== "string" ||
+    typeof row.name !== "string" ||
+    typeof row.category !== "string" ||
+    typeof row.condition !== "string" ||
+    (typeof row.price !== "number" && typeof row.price !== "string") ||
+    (row.status !== "draft" && row.status !== "active" && row.status !== "sold")
+  ) {
+    throw new Error("Data detail produk tidak lengkap atau tidak valid.");
   }
 
   return mapSupabaseProductToUi(data as unknown as RawProductPayload);
