@@ -16,6 +16,31 @@ export interface FetchProductsResult {
 
 const PRODUCT_IMAGES_BUCKET = 'product-images';
 const PROFILE_AVATARS_BUCKET = 'profile-avatars';
+const PRODUCT_LIST_SELECT = `
+  id,
+  seller_id,
+  name,
+  description,
+  category,
+  condition,
+  price,
+  location,
+  status,
+  created_at,
+  product_images (
+    id,
+    image_path,
+    position
+  ),
+  profiles (
+    id,
+    username,
+    name,
+    avatar_path,
+    city,
+    is_anonymized
+  )
+`;
 
 function getStoragePublicUrl(bucket: string, path: string | null | undefined): string {
   const trimmedPath = path?.trim();
@@ -126,35 +151,10 @@ export async function fetchPrelovedProducts(): Promise<FetchProductsResult> {
   try {
     const { data, error } = await supabase
       .from('products')
-      .select(
-        `
-          id,
-          seller_id,
-          name,
-          description,
-          category,
-          condition,
-          price,
-          location,
-          status,
-          created_at,
-          product_images (
-            id,
-            image_path,
-            position
-          ),
-          profiles (
-            id,
-            username,
-            name,
-            avatar_path,
-            city,
-            is_anonymized
-          )
-        `,
-      )
+      .select(PRODUCT_LIST_SELECT)
       .eq('status', 'active')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false });
 
     if (error) {
       console.error('[apiClient] Gagal mengambil produk dari Supabase:', error);

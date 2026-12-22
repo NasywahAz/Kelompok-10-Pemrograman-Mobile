@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../constants/colors';
 
 export type BottomNavTab = 'Home' | 'Jual' | 'Chat' | 'Profil';
@@ -136,6 +137,7 @@ export interface BottomNavProps {
 }
 
 export function BottomNav({ activeTab, onTabPress }: BottomNavProps) {
+  const insets = useSafeAreaInsets();
   const handlePress = (tab: BottomNavTab) => {
     if (onTabPress) {
       onTabPress(tab);
@@ -169,8 +171,22 @@ export function BottomNav({ activeTab, onTabPress }: BottomNavProps) {
   };
 
   return (
-    <View style={styles.bottomNav}>
+    <View
+      accessibilityRole="tablist"
+      style={[
+        styles.bottomNav,
+        {
+          paddingBottom: Math.max(
+            Platform.OS === 'ios' ? 18 : 8,
+            insets.bottom,
+          ),
+        },
+      ]}
+    >
       <TouchableOpacity
+        accessibilityRole="tab"
+        accessibilityLabel="Home"
+        accessibilityState={{ selected: activeTab === 'Home' }}
         style={styles.navItem}
         activeOpacity={0.7}
         onPress={() => handlePress('Home')}
@@ -182,6 +198,9 @@ export function BottomNav({ activeTab, onTabPress }: BottomNavProps) {
       </TouchableOpacity>
 
       <TouchableOpacity
+        accessibilityRole="tab"
+        accessibilityLabel="Jual"
+        accessibilityState={{ selected: activeTab === 'Jual' }}
         style={styles.navItem}
         activeOpacity={0.8}
         onPress={() => handlePress('Jual')}
@@ -193,6 +212,9 @@ export function BottomNav({ activeTab, onTabPress }: BottomNavProps) {
       </TouchableOpacity>
 
       <TouchableOpacity
+        accessibilityRole="tab"
+        accessibilityLabel="Chat"
+        accessibilityState={{ selected: activeTab === 'Chat' }}
         style={styles.navItem}
         activeOpacity={0.7}
         onPress={() => handlePress('Chat')}
@@ -204,6 +226,9 @@ export function BottomNav({ activeTab, onTabPress }: BottomNavProps) {
       </TouchableOpacity>
 
       <TouchableOpacity
+        accessibilityRole="tab"
+        accessibilityLabel="Profil"
+        accessibilityState={{ selected: activeTab === 'Profil' }}
         style={styles.navItem}
         activeOpacity={0.7}
         onPress={() => handlePress('Profil')}
@@ -224,7 +249,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
     paddingTop: 6,
-    paddingBottom: Platform.OS === 'ios' ? 18 : 8,
     ...Platform.select({
       ios: {
         shadowColor: '#000',
@@ -239,9 +263,10 @@ const styles = StyleSheet.create({
   },
   navItem: {
     flex: 1,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 2,
+    paddingVertical: 4,
   },
   navLabel: {
     fontSize: 10.5,
@@ -254,9 +279,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sellIconContainer: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: COLORS.primaryGreen,
     alignItems: 'center',
     justifyContent: 'center',
@@ -273,7 +298,7 @@ const styles = StyleSheet.create({
     }),
   },
   sellIconHorizontal: {
-    width: 12,
+    width: 10,
     height: 2,
     backgroundColor: COLORS.white,
     borderRadius: 1,
@@ -281,7 +306,7 @@ const styles = StyleSheet.create({
   sellIconVertical: {
     position: 'absolute',
     width: 2,
-    height: 12,
+    height: 10,
     backgroundColor: COLORS.white,
     borderRadius: 1,
   },

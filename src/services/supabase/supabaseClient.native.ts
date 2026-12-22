@@ -1,5 +1,7 @@
 import { createClient, type SupportedStorage } from '@supabase/supabase-js';
+import * as SecureStore from 'expo-secure-store';
 import 'expo-sqlite/localStorage/install';
+import { createSecureAuthStorage } from './secureAuthStorage.native';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
 const supabasePublishableKey =
@@ -17,36 +19,17 @@ if (!supabasePublishableKey) {
     );
 }
 
-const supabaseStorage: SupportedStorage = {
-    getItem: (key: string) => {
-        if (
-            typeof globalThis !== 'undefined' &&
-            typeof globalThis.localStorage !== 'undefined' &&
-            globalThis.localStorage !== null
-        ) {
-            return globalThis.localStorage.getItem(key);
-        }
-        return null;
-    },
-    setItem: (key: string, value: string) => {
-        if (
-            typeof globalThis !== 'undefined' &&
-            typeof globalThis.localStorage !== 'undefined' &&
-            globalThis.localStorage !== null
-        ) {
-            globalThis.localStorage.setItem(key, value);
-        }
-    },
-    removeItem: (key: string) => {
-        if (
-            typeof globalThis !== 'undefined' &&
-            typeof globalThis.localStorage !== 'undefined' &&
-            globalThis.localStorage !== null
-        ) {
-            globalThis.localStorage.removeItem(key);
-        }
-    },
-};
+const legacyAuthStorage = globalThis.localStorage;
+if (!legacyAuthStorage) {
+    throw new Error(
+        '[Supabase] SQLite-backed localStorage is unavailable for session migration.',
+    );
+}
+
+const supabaseStorage: SupportedStorage = createSecureAuthStorage(
+    legacyAuthStorage,
+    SecureStore,
+);
 
 export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
     auth: {

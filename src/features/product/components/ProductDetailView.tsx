@@ -262,6 +262,14 @@ export function ProductDetailView({
                 ) : null}
                 <TouchableOpacity
                   accessibilityRole="button"
+                  accessibilityLabel={
+                    isChatLoading ? "Menyiapkan chat dengan penjual" : "Chat Penjual"
+                  }
+                  accessibilityHint="Mulai percakapan tentang produk ini"
+                  accessibilityState={{
+                    disabled: isChatLoading,
+                    busy: isChatLoading,
+                  }}
                   style={[
                     styles.chatButton,
                     isChatLoading && styles.chatButtonDisabled,

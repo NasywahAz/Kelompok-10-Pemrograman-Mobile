@@ -343,7 +343,7 @@ export default function JualScreen() {
   const numericPrice = Number(form.price);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       {/* Top Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Jual Barang</Text>
@@ -390,12 +390,18 @@ export default function JualScreen() {
                   <Image
                     source={{ uri: image.imageUrl }}
                     style={styles.imageTilePreview}
+                    accessibilityLabel={`Foto produk ${image.position}`}
                   />
                   <Text style={styles.imageTileLabel}>
                     {image.position === 1 ? "Foto utama" : `Foto ${image.position}`}
                   </Text>
                   <View style={styles.imageTileActions}>
                     <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Ganti foto ${image.position}`}
+                      accessibilityState={{
+                        disabled: isPickingImage || isManagingPhotos || isSaving,
+                      }}
                       style={[styles.imageTileButton, styles.changeButton]}
                       disabled={isPickingImage || isManagingPhotos || isSaving}
                       onPress={() => void handlePickFromGallery(image.id)}
@@ -403,6 +409,15 @@ export default function JualScreen() {
                       <Text style={styles.smallButtonText}>Ganti</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Hapus foto ${image.position}`}
+                      accessibilityState={{
+                        disabled:
+                          isManagingPhotos ||
+                          isSaving ||
+                          (editingProduct?.status === "active" &&
+                            existingImages.length === 1),
+                      }}
                       style={[styles.imageTileButton, styles.removeButton]}
                       disabled={
                         isManagingPhotos ||
@@ -419,6 +434,11 @@ export default function JualScreen() {
                   </View>
                   <View style={styles.imageTileActions}>
                     <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Jadikan foto ${image.position - 1} sebagai foto utama`}
+                      accessibilityState={{
+                        disabled: isManagingPhotos || isSaving || image.position === 1,
+                      }}
                       style={styles.imageOrderButton}
                       disabled={
                         isManagingPhotos || isSaving || image.position === 1
@@ -430,6 +450,14 @@ export default function JualScreen() {
                       <Text style={styles.imageOrderText}>←</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Geser foto ${image.position} ke kanan`}
+                      accessibilityState={{
+                        disabled:
+                          isManagingPhotos ||
+                          isSaving ||
+                          index === existingImages.length - 1,
+                      }}
                       style={styles.imageOrderButton}
                       disabled={
                         isManagingPhotos ||
@@ -450,6 +478,7 @@ export default function JualScreen() {
                   <Image
                     source={{ uri: image.uri }}
                     style={styles.imageTilePreview}
+                    accessibilityLabel={`Foto produk ${existingImages.length + index + 1}`}
                   />
                   <Text style={styles.imageTileLabel}>
                     {existingImages.length + index + 1 === 1
@@ -457,6 +486,9 @@ export default function JualScreen() {
                       : `Foto ${existingImages.length + index + 1}`}
                   </Text>
                   <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={`Hapus foto ${existingImages.length + index + 1}`}
+                    accessibilityState={{ disabled: isSaving }}
                     style={[styles.imageTileButton, styles.removeButton]}
                     disabled={isSaving}
                     onPress={() => removeSelectedImage(index)}
@@ -474,6 +506,16 @@ export default function JualScreen() {
 
             <View style={styles.photoButtonsRow}>
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Ambil foto menggunakan kamera"
+                accessibilityState={{
+                  disabled:
+                    isPickingImage ||
+                    isManagingPhotos ||
+                    isSaving ||
+                    isLoadingEditor ||
+                    existingImages.length + selectedImages.length >= 5,
+                }}
                 style={[
                   styles.photoActionButton,
                   (isPickingImage ||
@@ -498,6 +540,16 @@ export default function JualScreen() {
               </TouchableOpacity>
 
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Pilih foto dari galeri"
+                accessibilityState={{
+                  disabled:
+                    isPickingImage ||
+                    isManagingPhotos ||
+                    isSaving ||
+                    isLoadingEditor ||
+                    existingImages.length + selectedImages.length >= 5,
+                }}
                 style={[
                   styles.photoActionButton,
                   styles.photoActionButtonSecondary,
@@ -531,6 +583,8 @@ export default function JualScreen() {
               <Text style={styles.successText}>{successMessage}</Text>
               {showCatalogButton ? (
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Lihat katalog produk"
                   style={styles.successAction}
                   onPress={() => router.replace("/")}
                 >
@@ -570,6 +624,8 @@ export default function JualScreen() {
                 Nama Barang <Text style={styles.requiredStar}>*</Text>
               </Text>
               <TextInput
+                accessibilityLabel="Nama barang, wajib diisi"
+                accessibilityHint="Masukkan nama produk yang akan dijual"
                 style={[
                   styles.input,
                   validationErrors.name && styles.invalidInput,
@@ -609,6 +665,8 @@ export default function JualScreen() {
                 ) : null}
               </View>
               <TextInput
+                accessibilityLabel="Harga dalam rupiah, wajib diisi"
+                accessibilityHint="Masukkan harga produk tanpa pemisah"
                 style={[
                   styles.input,
                   validationErrors.price && styles.invalidInput,
@@ -655,6 +713,12 @@ export default function JualScreen() {
                     const isSelected = form.category === cat.name;
                     return (
                       <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Kategori ${cat.name}`}
+                        accessibilityState={{
+                          selected: isSelected,
+                          disabled: isSaving || isLoadingEditor,
+                        }}
                         key={cat.id}
                         style={[
                           styles.categoryChip,
@@ -706,6 +770,12 @@ export default function JualScreen() {
                     const isSelected = form.condition === cond;
                     return (
                       <TouchableOpacity
+                        accessibilityRole="radio"
+                        accessibilityLabel={`Kondisi ${cond}`}
+                        accessibilityState={{
+                          selected: isSelected,
+                          disabled: isSaving || isLoadingEditor,
+                        }}
                         key={cond}
                         style={[
                           styles.conditionChip,
@@ -748,6 +818,8 @@ export default function JualScreen() {
                 <Text style={styles.requiredStar}>*</Text>
               </Text>
               <TextInput
+                accessibilityLabel="Lokasi kota atau kabupaten, wajib diisi"
+                accessibilityHint="Masukkan nama kota atau kabupaten"
                 style={[
                   styles.input,
                   validationErrors.location && styles.invalidInput,
@@ -767,6 +839,12 @@ export default function JualScreen() {
                 </Text>
               ) : null}
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Gunakan lokasi saat ini"
+                accessibilityState={{
+                  disabled: isGettingLocation || isSaving || isLoadingEditor,
+                  busy: isGettingLocation,
+                }}
                 style={[
                   styles.locationButton,
                   isGettingLocation && styles.buttonDisabled,
@@ -827,6 +905,8 @@ export default function JualScreen() {
                 Deskripsi Lengkap <Text style={styles.requiredStar}>*</Text>
               </Text>
               <TextInput
+                accessibilityLabel="Deskripsi lengkap, wajib diisi"
+                accessibilityHint="Jelaskan kondisi dan detail produk"
                 style={[
                   styles.input,
                   styles.textArea,
@@ -851,6 +931,17 @@ export default function JualScreen() {
 
           <View style={styles.submitSection}>
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={
+                editingProduct ? "Simpan perubahan produk" : "Jual produk"
+              }
+              accessibilityState={{
+                disabled:
+                  isSaving ||
+                  isLoadingEditor ||
+                  successfulUploadProductName !== null,
+                busy: isSaving,
+              }}
               style={[
                 styles.submitButton,
                 (isSaving ||
@@ -882,6 +973,8 @@ export default function JualScreen() {
             </Text>
             {editingProduct ? (
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Batalkan edit produk"
                 style={styles.cancelEditButton}
                 onPress={() => {
                   resetForm();
@@ -934,6 +1027,8 @@ export default function JualScreen() {
                     </Text>
                     <View style={styles.ownedProductActions}>
                       <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit produk ${product.name}`}
                         style={[styles.smallButton, styles.changeButton]}
                         disabled={
                           isManagingPhotos || isLoadingEditor || isSaving
@@ -950,6 +1045,9 @@ export default function JualScreen() {
                         <Text style={styles.smallButtonText}>Edit</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Hapus produk ${product.name}`}
+                        accessibilityState={{ disabled: isManagingPhotos || isSaving || isDeletingProduct }}
                         style={[styles.smallButton, styles.removeButton]}
                         disabled={
                           isManagingPhotos || isSaving || isDeletingProduct
@@ -980,7 +1078,11 @@ export default function JualScreen() {
         animationType="fade"
         onRequestClose={() => setValidationPrompt(null)}
       >
-        <View style={styles.successModalOverlay}>
+        <ScrollView
+          style={styles.successModalOverlay}
+          contentContainerStyle={styles.successModalScrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={styles.successModalCard}>
             <View style={styles.validationModalIconCircle}>
               <Text style={styles.validationModalIcon}>⚠</Text>
@@ -1013,6 +1115,7 @@ export default function JualScreen() {
               style={styles.successModalButton}
               activeOpacity={0.85}
               accessibilityRole="button"
+              accessibilityLabel="Lengkapi informasi produk yang belum diisi"
               onPress={handleCompleteValidation}
             >
               <Text style={styles.successModalButtonText}>
@@ -1020,7 +1123,7 @@ export default function JualScreen() {
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       </Modal>
 
       <Modal
@@ -1031,7 +1134,11 @@ export default function JualScreen() {
         animationType="fade"
         onRequestClose={() => void handleSuccessfulUploadConfirmation()}
       >
-        <View style={styles.successModalOverlay}>
+        <ScrollView
+          style={styles.successModalOverlay}
+          contentContainerStyle={styles.successModalScrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={styles.successModalCard}>
             <View style={styles.successModalIconCircle}>
               <Text style={styles.successModalIcon}>✓</Text>
@@ -1052,12 +1159,13 @@ export default function JualScreen() {
               style={styles.successModalButton}
               activeOpacity={0.85}
               accessibilityRole="button"
+              accessibilityLabel="Tutup pemberitahuan berhasil diunggah"
               onPress={() => void handleSuccessfulUploadConfirmation()}
             >
               <Text style={styles.successModalButtonText}>Oke, Mengerti</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       </Modal>
 
       <Modal
@@ -1070,7 +1178,11 @@ export default function JualScreen() {
         animationType="fade"
         onRequestClose={handleCancelDelete}
       >
-        <View style={styles.successModalOverlay}>
+        <ScrollView
+          style={styles.successModalOverlay}
+          contentContainerStyle={styles.successModalScrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={[styles.successModalCard, styles.deleteModalCard]}>
             <View style={styles.deleteModalIconCircle}>
               <View style={styles.trashIconHandle} />
@@ -1098,6 +1210,7 @@ export default function JualScreen() {
                 ]}
                 activeOpacity={0.85}
                 accessibilityRole="button"
+                accessibilityLabel="Batalkan penghapusan produk"
                 disabled={isDeletingProduct}
                 onPress={handleCancelDelete}
               >
@@ -1111,6 +1224,8 @@ export default function JualScreen() {
                 ]}
                 activeOpacity={0.85}
                 accessibilityRole="button"
+                accessibilityLabel="Konfirmasi hapus produk"
+                accessibilityState={{ disabled: isDeletingProduct, busy: isDeletingProduct }}
                 disabled={isDeletingProduct}
                 onPress={() => void handleDeleteProduct()}
               >
@@ -1123,7 +1238,7 @@ export default function JualScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </ScrollView>
       </Modal>
     </SafeAreaView>
   );
@@ -1141,6 +1256,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   header: {
+    width: "100%",
+    maxWidth: 960,
+    alignSelf: "center",
     paddingHorizontal: 20,
     paddingVertical: 14,
     backgroundColor: COLORS.white,
@@ -1161,6 +1279,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
+    width: "100%",
+    maxWidth: 960,
+    alignSelf: "center",
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 28,
@@ -1245,14 +1366,15 @@ const styles = StyleSheet.create({
   },
   imageTileButton: {
     flex: 1,
-    paddingVertical: 6,
+    minHeight: 44,
+    paddingVertical: 8,
     borderRadius: 7,
     alignItems: "center",
     justifyContent: "center",
   },
   imageOrderButton: {
     flex: 1,
-    minHeight: 28,
+    minHeight: 44,
     borderRadius: 7,
     backgroundColor: COLORS.lightGreen,
     alignItems: "center",
@@ -1282,6 +1404,7 @@ const styles = StyleSheet.create({
   },
   smallButton: {
     flex: 1,
+    minHeight: 44,
     paddingVertical: 9,
     borderRadius: 8,
     alignItems: "center",
@@ -1317,6 +1440,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    minHeight: 48,
     backgroundColor: COLORS.primaryGreen,
     paddingVertical: 12,
     borderRadius: 10,
@@ -1410,10 +1534,14 @@ const styles = StyleSheet.create({
   },
   successModalOverlay: {
     flex: 1,
+    backgroundColor: "rgba(25, 35, 30, 0.55)",
+  },
+  successModalScrollContent: {
+    flexGrow: 1,
+    width: "100%",
     justifyContent: "center",
     alignItems: "center",
     padding: 24,
-    backgroundColor: "rgba(25, 35, 30, 0.55)",
   },
   successModalCard: {
     width: "100%",
@@ -1587,7 +1715,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFF4DD",
   },
   validationModalIcon: {
-    color: "#B7791F",
+    color: "#855A00",
     fontSize: 34,
     fontWeight: "800",
     lineHeight: 40,
@@ -1699,6 +1827,7 @@ const styles = StyleSheet.create({
   categoryChip: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 44,
     backgroundColor: COLORS.background,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -1730,6 +1859,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   conditionChip: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,

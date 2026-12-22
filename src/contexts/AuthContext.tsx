@@ -10,6 +10,7 @@ import React, {
 import { AppStateStatus, Platform } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../services/supabase/supabaseClient';
+import { deleteAuthSession } from '../services/storage/secureStorage';
 import { useAppLifecycle } from '../hooks/useAppLifecycle';
 
 export interface AuthUser {
@@ -235,18 +236,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    */
   const signOut = useCallback(async (): Promise<void> => {
     authStateRevisionRef.current += 1;
-    try {
-      const { error } = await supabase.auth.signOut({ scope: 'local' });
-      if (error) {
-        console.error('[AuthContext] Gagal signOut dari Supabase:', error);
-      }
-    } catch (error) {
-      console.error('[AuthContext] Terjadi kesalahan saat signOut:', error);
-    } finally {
+    const results = await Promise.allSettled([
+      (async () => {
+        const { error } = await supabase.auth.signOut({ scope: 'local' });
+        if (error) {
+          throw error;
+        }
+      })(),
+      deleteAuthSession(),
+    ]);
+
+    const failedCleanup = results.some(
+      (result) => result.status === 'rejected',
+    );
+    if (failedCleanup) {
       authStateRevisionRef.current += 1;
-      clearAuthState();
+      console.error('[AuthContext] Local logout cleanup did not complete.');
+      throw new Error(
+        'Tidak dapat memastikan seluruh sesi lokal terhapus. Silakan coba lagi.',
+      );
     }
-  }, [clearAuthState]);
+  }, []);
 
   // Pemantauan lifecycle aplikasi terpusat (foreground <-> background) tanpa listener ganda
   const handleForeground = useCallback(async () => {

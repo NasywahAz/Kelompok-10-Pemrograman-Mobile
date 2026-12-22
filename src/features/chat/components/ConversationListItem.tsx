@@ -1,3 +1,4 @@
+import { memo, useCallback } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { COLORS } from "../../../constants/colors";
 import type { ConversationSummary } from "../types";
@@ -6,7 +7,7 @@ import { ChatAvatar } from "./ChatAvatar";
 interface ConversationListItemProps {
   conversation: ConversationSummary;
   currentProfileId: string;
-  onPress: () => void;
+  onPress: (conversationId: string) => void;
 }
 
 function formatConversationTime(value: string): string {
@@ -27,11 +28,15 @@ function formatConversationTime(value: string): string {
   });
 }
 
-export function ConversationListItem({
+export const ConversationListItem = memo(function ConversationListItem({
   conversation,
   currentProfileId,
   onPress,
 }: ConversationListItemProps) {
+  const handlePress = useCallback(
+    () => onPress(conversation.id),
+    [conversation.id, onPress],
+  );
   const lastMessage = conversation.lastMessage;
   const preview = lastMessage
     ? `${lastMessage.senderId === currentProfileId ? "Anda: " : ""}${lastMessage.body}`
@@ -40,9 +45,10 @@ export function ConversationListItem({
   return (
     <TouchableOpacity
       accessibilityRole="button"
+      accessibilityLabel={`${conversation.partner.name}${conversation.productName ? `, produk ${conversation.productName}` : ""}. ${preview}${conversation.unreadCount > 0 ? `, ${conversation.unreadCount} pesan belum dibaca` : ""}`}
       activeOpacity={0.75}
       style={styles.row}
-      onPress={onPress}
+      onPress={handlePress}
     >
       <ChatAvatar profile={conversation.partner} />
       <View style={styles.content}>
@@ -82,7 +88,7 @@ export function ConversationListItem({
       </View>
     </TouchableOpacity>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {

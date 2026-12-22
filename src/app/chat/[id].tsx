@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
+  ListRenderItemInfo,
   Platform,
   StyleSheet,
   Text,
@@ -17,6 +18,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { ChatAvatar } from "../../features/chat/components/ChatAvatar";
 import { ChatMessageBubble } from "../../features/chat/components/ChatMessageBubble";
 import { useConversationThread } from "../../features/chat/hooks/useConversationThread";
+import type { ChatMessage } from "../../features/chat/types";
 
 const MESSAGE_POLL_INTERVAL_MS = 8000;
 
@@ -78,6 +80,16 @@ export default function ConversationRoute() {
     }
   };
 
+  const renderMessage = useCallback(
+    ({ item }: ListRenderItemInfo<ChatMessage>) => (
+      <ChatMessageBubble
+        message={item}
+        isOwn={item.senderId === thread?.currentProfileId}
+      />
+    ),
+    [thread?.currentProfileId],
+  );
+
   if (!isHydrated) {
     return (
       <SafeAreaView style={styles.stateScreen}>
@@ -93,7 +105,11 @@ export default function ConversationRoute() {
       <SafeAreaView style={styles.stateScreen}>
         <Text style={styles.stateTitle}>Percakapan tidak tersedia</Text>
         <Text style={styles.stateText}>ID percakapan tidak ditemukan.</Text>
-        <TouchableOpacity style={styles.retryButton} onPress={handleBack}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={styles.retryButton}
+          onPress={handleBack}
+        >
           <Text style={styles.retryButtonText}>Kembali</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -121,7 +137,12 @@ export default function ConversationRoute() {
         >
           <Text style={styles.retryButtonText}>Coba lagi</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={handleBack}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Kembali ke daftar chat"
+          style={styles.backLinkButton}
+          onPress={handleBack}
+        >
           <Text style={styles.backLink}>Kembali</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -129,7 +150,7 @@ export default function ConversationRoute() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -186,14 +207,13 @@ export default function ConversationRoute() {
 
         <FlatList
           ref={listRef}
+          style={styles.messageListContainer}
           data={thread.messages}
           keyExtractor={(message) => message.id}
-          renderItem={({ item }) => (
-            <ChatMessageBubble
-              message={item}
-              isOwn={item.senderId === thread.currentProfileId}
-            />
-          )}
+          renderItem={renderMessage}
+          initialNumToRender={20}
+          maxToRenderPerBatch={16}
+          windowSize={9}
           contentContainerStyle={[
             styles.messageList,
             thread.messages.length === 0 && styles.emptyMessageList,
@@ -212,6 +232,7 @@ export default function ConversationRoute() {
         <View style={styles.composer}>
           <TextInput
             accessibilityLabel="Tulis pesan"
+            accessibilityHint="Ketik pesan untuk dikirim ke penjual"
             value={draft}
             onChangeText={setDraft}
             placeholder="Tulis pesan..."
@@ -272,7 +293,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   retryButton: {
-    minHeight: 42,
+    minHeight: 44,
     justifyContent: "center",
     paddingHorizontal: 18,
     borderRadius: 10,
@@ -288,7 +309,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
   },
+  backLinkButton: {
+    minHeight: 44,
+    justifyContent: "center",
+  },
   header: {
+    width: "100%",
+    maxWidth: 900,
+    alignSelf: "center",
     minHeight: 68,
     flexDirection: "row",
     alignItems: "center",
@@ -299,7 +327,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
   },
   backButton: {
-    width: 34,
+    width: 44,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
@@ -364,8 +392,16 @@ const styles = StyleSheet.create({
   },
   messageList: {
     flexGrow: 1,
+    width: "100%",
+    maxWidth: 900,
+    alignSelf: "center",
     paddingHorizontal: 14,
     paddingVertical: 12,
+  },
+  messageListContainer: {
+    width: "100%",
+    maxWidth: 900,
+    alignSelf: "center",
   },
   emptyMessageList: {
     justifyContent: "center",
@@ -382,6 +418,9 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   composer: {
+    width: "100%",
+    maxWidth: 900,
+    alignSelf: "center",
     flexDirection: "row",
     alignItems: "flex-end",
     gap: 10,

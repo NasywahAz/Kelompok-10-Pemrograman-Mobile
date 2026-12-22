@@ -145,6 +145,8 @@ export function ProfileMenuItem({
   return (
     <>
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`${title}${subtitle ? `. ${subtitle}` : ''}`}
         style={styles.menuItem}
         activeOpacity={0.7}
         onPress={onPress}
@@ -165,6 +167,7 @@ export function ProfileMenuItem({
 
 const styles = StyleSheet.create({
   menuItem: {
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

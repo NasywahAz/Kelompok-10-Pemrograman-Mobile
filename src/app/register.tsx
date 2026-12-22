@@ -186,6 +186,7 @@ export default function RegisterScreen() {
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Nama Lengkap</Text>
               <TextInput
+                accessibilityLabel="Nama lengkap"
                 style={styles.input}
                 placeholder="Nama Lengkap"
                 placeholderTextColor={COLORS.mutedText}
@@ -200,6 +201,7 @@ export default function RegisterScreen() {
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Username</Text>
               <TextInput
+                accessibilityLabel="Username"
                 style={styles.input}
                 placeholder="Username"
                 placeholderTextColor={COLORS.mutedText}
@@ -215,6 +217,7 @@ export default function RegisterScreen() {
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Email</Text>
               <TextInput
+                accessibilityLabel="Email"
                 style={styles.input}
                 placeholder="Email"
                 placeholderTextColor={COLORS.mutedText}
@@ -231,6 +234,7 @@ export default function RegisterScreen() {
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Password</Text>
               <TextInput
+                accessibilityLabel="Password"
                 style={styles.input}
                 placeholder="Password"
                 placeholderTextColor={COLORS.mutedText}
@@ -245,6 +249,9 @@ export default function RegisterScreen() {
 
             {/* Tombol Daftar */}
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isLoading }}
+              accessibilityLabel="Daftar"
               style={[styles.registerButton, isLoading && { opacity: 0.7 }]}
               activeOpacity={0.8}
               onPress={handleRegister}
@@ -260,7 +267,12 @@ export default function RegisterScreen() {
             {/* Teks Sudah punya akun? Masuk */}
             <View style={styles.footerContainer}>
               <Text style={styles.footerText}>Sudah punya akun? </Text>
-              <TouchableOpacity activeOpacity={0.7} onPress={handleLoginPress}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Masuk ke akun"
+                activeOpacity={0.7}
+                onPress={handleLoginPress}
+              >
                 <Text style={styles.loginLink}>Masuk</Text>
               </TouchableOpacity>
             </View>
@@ -281,6 +293,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
     paddingVertical: 32,

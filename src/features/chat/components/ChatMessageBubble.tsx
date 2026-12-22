@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { COLORS } from "../../../constants/colors";
 import type { ChatMessage } from "../types";
@@ -17,10 +18,18 @@ function formatMessageTime(value: string): string {
       });
 }
 
-export function ChatMessageBubble({ message, isOwn }: ChatMessageBubbleProps) {
+export const ChatMessageBubble = memo(function ChatMessageBubble({
+  message,
+  isOwn,
+}: ChatMessageBubbleProps) {
   return (
     <View style={[styles.row, isOwn ? styles.rowOwn : styles.rowPartner]}>
-      <View style={[styles.bubble, isOwn ? styles.bubbleOwn : styles.bubblePartner]}>
+      <View
+        accessible
+        accessibilityRole="text"
+        accessibilityLabel={`${isOwn ? "Anda" : "Penjual"}: ${message.body}. ${formatMessageTime(message.createdAt)}${isOwn ? `, ${message.isRead ? "dibaca" : "terkirim"}` : ""}`}
+        style={[styles.bubble, isOwn ? styles.bubbleOwn : styles.bubblePartner]}
+      >
         <Text style={[styles.body, isOwn && styles.bodyOwn]}>{message.body}</Text>
         <View style={styles.meta}>
           <Text style={[styles.time, isOwn && styles.timeOwn]}>
@@ -35,7 +44,7 @@ export function ChatMessageBubble({ message, isOwn }: ChatMessageBubbleProps) {
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   row: {
@@ -86,10 +95,10 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   timeOwn: {
-    color: "#D8E9E0",
+    color: COLORS.white,
   },
   readState: {
-    color: "#D8E9E0",
+    color: COLORS.white,
     fontSize: 10,
   },
   readStateRead: {

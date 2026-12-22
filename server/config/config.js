@@ -11,11 +11,11 @@ if (typeof process.loadEnvFile === "function") {
 
 const PORT = process.env.PORT || 3000;
 
-// Konfigurasi JWT Secret dari environment variable
-const JWT_SECRET = process.env.JWT_SECRET || "preloved_jwt_secret_key_default";
-if (!process.env.JWT_SECRET) {
-  console.warn(
-    "[Warning] Environment variable JWT_SECRET belum diatur. Menggunakan default secret untuk development.",
+// Require an explicitly configured secret so tokens cannot be forged with a known fallback.
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || Buffer.byteLength(JWT_SECRET, "utf8") < 32) {
+  throw new Error(
+    "JWT_SECRET must be configured with a cryptographically random value of at least 32 bytes.",
   );
 }
 

@@ -1,7 +1,6 @@
-import React from 'react';
+import React, { memo } from 'react';
 import {
   Alert,
-  Dimensions,
   Image,
   Platform,
   StyleSheet,
@@ -19,12 +18,9 @@ export interface ProductCardProps {
   onPress?: (product: Product) => void;
 }
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const PADDING = 12;
 const GAP = 10;
-const DEFAULT_CARD_WIDTH = Math.floor((SCREEN_WIDTH - PADDING * 2 - GAP) / 2);
 
-export function ProductCard({
+export const ProductCard = memo(function ProductCard({
   product,
   cardWidth,
   onPress,
@@ -42,14 +38,21 @@ export function ProductCard({
 
   return (
     <TouchableOpacity
-      style={[styles.productCard, { width: cardWidth ?? DEFAULT_CARD_WIDTH }]}
+      accessibilityRole="button"
+      accessibilityLabel={`${product.name}, ${formatRupiah(product.price)}, ${product.condition}, ${product.location}`}
+      accessibilityHint="Buka detail produk"
+      style={[styles.productCard, cardWidth ? { width: cardWidth } : styles.defaultCardWidth]}
       activeOpacity={0.85}
       onPress={handlePress}
     >
       {/* Gambar Produk */}
       <View style={styles.cardImageContainer}>
         {product.image ? (
-          <Image source={{ uri: product.image }} style={styles.cardImage} />
+          <Image
+            source={{ uri: product.image }}
+            style={styles.cardImage}
+            resizeMode="cover"
+          />
         ) : (
           <View style={styles.emptyImagePlaceholder}>
             <Text style={styles.emptyImageText}>Tidak ada foto</Text>
@@ -66,9 +69,7 @@ export function ProductCard({
       {/* Detail Produk */}
       <View style={styles.cardDetails}>
         {/* Nama Produk (maksimal 2 baris) */}
-        <Text style={styles.productName} numberOfLines={2}>
-          {product.name}
-        </Text>
+        <Text style={styles.productName}>{product.name}</Text>
 
         {/* Harga (Informasi Paling Menonjol) */}
         <Text style={styles.productPrice}>{formatRupiah(product.price)}</Text>
@@ -86,11 +87,12 @@ export function ProductCard({
       </View>
     </TouchableOpacity>
   );
-}
+});
 
 const styles = StyleSheet.create({
   productCard: {
     backgroundColor: COLORS.white,
+    maxWidth: 260,
     borderRadius: 10,
     marginBottom: GAP,
     borderWidth: 1,
@@ -108,16 +110,18 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  defaultCardWidth: {
+    width: '48%',
+  },
   cardImageContainer: {
     width: '100%',
-    height: 140,
+    aspectRatio: 1,
     backgroundColor: '#F0F2F0',
     position: 'relative',
   },
   cardImage: {
     width: '100%',
     height: '100%',
-    resizeMode: 'cover',
   },
   emptyImagePlaceholder: {
     width: '100%',
@@ -144,20 +148,19 @@ const styles = StyleSheet.create({
     color: COLORS.white,
   },
   cardDetails: {
-    padding: 10,
+    padding: 8,
   },
   productName: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 13.5,
+    fontWeight: '600',
     color: COLORS.darkText,
     lineHeight: 18,
-    minHeight: 36,
   },
   productPrice: {
     fontSize: 15.5,
     fontWeight: '700',
     color: COLORS.primaryGreen,
-    marginTop: 4,
+    marginTop: 2,
   },
   conditionBadge: {
     alignSelf: 'flex-start',
@@ -165,7 +168,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2.5,
     borderRadius: 4,
-    marginTop: 6,
+    marginTop: 4,
   },
   conditionBadgeText: {
     fontSize: 10,
@@ -175,13 +178,14 @@ const styles = StyleSheet.create({
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 5,
   },
   locationPin: {
     fontSize: 10,
     marginRight: 2,
   },
   locationText: {
+    flex: 1,
     fontSize: 11,
     color: COLORS.mutedText,
   },

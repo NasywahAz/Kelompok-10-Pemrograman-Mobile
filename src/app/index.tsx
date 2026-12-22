@@ -1,12 +1,12 @@
 import NetInfo from "@react-native-community/netinfo";
 import { Redirect, router } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
+  FlatList,
+  ListRenderItemInfo,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -21,14 +21,12 @@ import { HomeTopBar } from "../features/home/components/HomeTopBar";
 import { ProductCard } from "../features/home/components/ProductCard";
 import { COLORS } from "../constants/colors";
 import { useAuth } from "../contexts/AuthContext";
-import { Product, RawProductPayload } from "../types/product";
+import type { Product, RawProductPayload } from "../types/product";
 import { fetchPrelovedProducts } from "../services/api/apiClient";
 import { usePushNotifications } from "../features/notifications/hooks/usePushNotifications";
 
 // Re-export untuk kompatibilitas
 export type { Product, RawProductPayload };
-
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 // Sumber data produk: Supabase (`products`, `product_images`, `profiles`) via src/services/api/apiClient.ts
 const FOREGROUND_REFRESH_COOLDOWN_MS = 3000;
@@ -43,10 +41,8 @@ export default function HomeScreen() {
 
   // Inisialisasi registrasi push notification jika sesi login terdeteksi
   usePushNotifications();
-  const { width: windowWidth } = useWindowDimensions();
-  const [containerWidth, setContainerWidth] = useState(
-    windowWidth || SCREEN_WIDTH,
-  );
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const [containerWidth, setContainerWidth] = useState(windowWidth);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
@@ -60,6 +56,8 @@ export default function HomeScreen() {
   const [isOffline, setIsOffline] = useState<boolean>(false);
   const wasOfflineRef = useRef<boolean>(false);
   const isFetchingRef = useRef<boolean>(false);
+  const feedListRef = useRef<FlatList<Product>>(null);
+  const feedScrollOffsetRef = useRef(0);
   const isAuthenticatedRef = useRef<boolean>(isAuthenticated);
   const hasInitialLoadedRef = useRef<boolean>(false);
   const lastLoadedUserIdRef = useRef<string | null>(null);
@@ -184,21 +182,6 @@ export default function HomeScreen() {
     };
   }, [loadPrelovedProducts]);
 
-  // Tampilkan loading screen di tengah layar saat memeriksa session (hydration)
-  // agar pengguna tidak langsung melihat Home terlebih dahulu sebelum login
-  if (!isHydrated) {
-    return (
-      <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={COLORS.primaryGreen} />
-      </SafeAreaView>
-    );
-  }
-
-  // Jika belum terautentikasi, arahkan ke /login dan jangan render Home
-  if (!isAuthenticated) {
-    return <Redirect href="/login" />;
-  }
-
   // Navigasi untuk menu navigasi bawah
   const handleNavPress = (menuName: string) => {
     if (menuName === "Profil") {
@@ -211,21 +194,136 @@ export default function HomeScreen() {
     );
   };
 
-  // Perhitungan lebar card responsif 2 kolom
-  const currentWidth =
-    containerWidth > 0 ? containerWidth : windowWidth || SCREEN_WIDTH;
-  const cardWidth = Math.floor((currentWidth - PADDING * 2 - GAP) / 2);
+  // Keep product cards bounded while adding columns in wide/landscape layouts.
+  const isWideViewport = windowWidth > windowHeight || windowWidth >= 600;
+  const currentWidth = Math.min(
+    containerWidth > 0 ? containerWidth : windowWidth,
+    MAX_FEED_WIDTH,
+  );
+  const availableCardWidth = currentWidth - PADDING * 2;
+  const maxColumns = isWideViewport ? MAX_COLUMNS : 2;
+  let numColumns = 2;
+  while (numColumns < maxColumns) {
+    const currentCardWidth =
+      (availableCardWidth - (numColumns - 1) * GAP) / numColumns;
+    const nextCardWidth =
+      (availableCardWidth - numColumns * GAP) / (numColumns + 1);
+    if (
+      currentCardWidth <= MAX_CARD_WIDTH + GAP ||
+      nextCardWidth < MIN_CARD_WIDTH
+    ) {
+      break;
+    }
+    numColumns += 1;
+  }
+  const cardWidth = Math.min(
+    MAX_CARD_WIDTH,
+    Math.floor(
+      (availableCardWidth - (numColumns - 1) * GAP) / numColumns,
+    ),
+  );
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      feedListRef.current?.scrollToOffset({
+        offset: feedScrollOffsetRef.current,
+        animated: false,
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [numColumns]);
 
   // Filter produk berdasarkan pencarian dan kategori aktif (opsional jika dipilih)
-  const filteredProducts = products.filter((product) => {
-    const matchesSearch =
-      product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.location.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = selectedCategory
-      ? product.category === selectedCategory
-      : true;
-    return matchesSearch && matchesCategory;
-  });
+  const filteredProducts = useMemo(() => {
+    const normalizedSearch = searchQuery.trim().toLowerCase();
+    return products.filter((product) => {
+      const matchesSearch =
+        product.name.toLowerCase().includes(normalizedSearch) ||
+        product.location.toLowerCase().includes(normalizedSearch);
+      const matchesCategory = selectedCategory
+        ? product.category === selectedCategory
+        : true;
+      return matchesSearch && matchesCategory;
+    });
+  }, [products, searchQuery, selectedCategory]);
+
+  const handleProductPress = useCallback((product: Product) => {
+    router.push({
+      pathname: "/produk/[id]",
+      params: { id: product.id },
+    });
+  }, []);
+
+  const renderProduct = useCallback(
+    ({ item }: ListRenderItemInfo<Product>) => (
+      <ProductCard
+        product={item}
+        cardWidth={cardWidth}
+        onPress={handleProductPress}
+      />
+    ),
+    [cardWidth, handleProductPress],
+  );
+
+  const listHeader = useMemo(
+    () => (
+      <View>
+        <CategorySection
+          selectedCategory={selectedCategory}
+          onSelectCategory={setSelectedCategory}
+        />
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitle}>Rekomendasi Untukmu</Text>
+          {selectedCategory ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Hapus filter kategori"
+              style={styles.resetCategoryButton}
+              onPress={() => setSelectedCategory(null)}
+            >
+              <Text style={styles.resetCategoryText}>Semua</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
+    ),
+    [selectedCategory],
+  );
+
+  const listEmpty = isLoading ? (
+    <View style={styles.stateContainer}>
+      <ActivityIndicator size="small" color={COLORS.primaryGreen} />
+      <Text style={styles.loadingText}>Memuat produk...</Text>
+    </View>
+  ) : errorMessage ? (
+    <View style={styles.stateContainer}>
+      <Text style={styles.errorText}>{errorMessage}</Text>
+      <TouchableOpacity
+        accessibilityRole="button"
+        style={styles.retryButton}
+        activeOpacity={0.7}
+        onPress={() => void loadPrelovedProducts()}
+      >
+        <Text style={styles.retryButtonText}>Coba Lagi</Text>
+      </TouchableOpacity>
+    </View>
+  ) : (
+    <View style={styles.emptyState}>
+      <Text style={styles.emptyStateText}>Tidak ada produk ditemukan.</Text>
+    </View>
+  );
+
+  // Tampilkan loading screen sebelum autentikasi selesai di-hydrate.
+  if (!isHydrated) {
+    return (
+      <SafeAreaView style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={COLORS.primaryGreen} />
+      </SafeAreaView>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Redirect href="/login" />;
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
@@ -242,10 +340,31 @@ export default function HomeScreen() {
         onRetry={() => loadPrelovedProducts()}
       />
 
-      {/* SCROLLABLE MARKETPLACE CONTENT */}
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
+      <FlatList
+        key={`product-grid-${numColumns}`}
+        ref={feedListRef}
+        style={styles.feed}
+        contentContainerStyle={styles.feedContent}
+        columnWrapperStyle={styles.productGrid}
+        onLayout={(event) => {
+          const width = event.nativeEvent.layout.width;
+          if (width > 0 && Math.abs(width - containerWidth) > 1) {
+            setContainerWidth(width);
+          }
+        }}
+        data={!isLoading && !errorMessage ? filteredProducts : []}
+        numColumns={numColumns}
+        keyExtractor={(product) => product.id}
+        renderItem={renderProduct}
+        onScroll={(event) => {
+          feedScrollOffsetRef.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={7}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -255,85 +374,7 @@ export default function HomeScreen() {
             tintColor={COLORS.primaryGreen}
           />
         }
-      >
-        {/* 1.2 KATEGORI SECTION */}
-        <CategorySection
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-        />
-
-        {/* 1.3 PRODUK / REKOMENDASI SECTION */}
-        <View style={styles.sectionContainer}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Rekomendasi Untukmu</Text>
-            {selectedCategory && (
-              <TouchableOpacity
-                onPress={() => setSelectedCategory(null)}
-                style={styles.resetCategoryButton}
-              >
-                <Text style={styles.resetCategoryText}>Semua</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* Status Loading */}
-          {isLoading && (
-            <View style={styles.stateContainer}>
-              <ActivityIndicator size="small" color={COLORS.primaryGreen} />
-              <Text style={styles.loadingText}>Memuat produk...</Text>
-            </View>
-          )}
-
-          {/* Status Error */}
-          {!isLoading && errorMessage && (
-            <View style={styles.stateContainer}>
-              <Text style={styles.errorText}>{errorMessage}</Text>
-              <TouchableOpacity
-                style={styles.retryButton}
-                activeOpacity={0.7}
-                onPress={() => loadPrelovedProducts()}
-              >
-                <Text style={styles.retryButtonText}>Coba Lagi</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* 1.4 PRODUCT CARD GRID (2 KOLOM) */}
-          {!isLoading && !errorMessage && (
-            <View
-              style={styles.productGrid}
-              onLayout={(e) => {
-                const w = e.nativeEvent.layout.width;
-                if (w > 0 && Math.abs(w - containerWidth) > 1) {
-                  setContainerWidth(w);
-                }
-              }}
-            >
-              {filteredProducts.map((item) => (
-                <ProductCard
-                  key={item.id}
-                  product={item}
-                  cardWidth={cardWidth}
-                  onPress={(product) =>
-                    router.push({
-                      pathname: "/produk/[id]",
-                      params: { id: product.id },
-                    })
-                  }
-                />
-              ))}
-            </View>
-          )}
-
-          {!isLoading && !errorMessage && filteredProducts.length === 0 && (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyStateText}>
-                Tidak ada produk ditemukan.
-              </Text>
-            </View>
-          )}
-        </View>
-      </ScrollView>
+      />
 
       {/* 1.5 BOTTOM NAVIGATION */}
       <BottomNav activeTab="Home" />
@@ -343,7 +384,11 @@ export default function HomeScreen() {
 
 // Perhitungan lebar card untuk grid 2 kolom yang responsif
 const PADDING = 12;
-const GAP = 10;
+const GAP = 12;
+const MAX_CARD_WIDTH = 260;
+const MIN_CARD_WIDTH = 180;
+const MAX_COLUMNS = 4;
+const MAX_FEED_WIDTH = 1080;
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -351,18 +396,16 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
   },
 
-  // SCROLL CONTENT
-  scrollView: {
+  feed: {
     flex: 1,
+    width: "100%",
+    maxWidth: MAX_FEED_WIDTH,
+    alignSelf: "center",
     backgroundColor: COLORS.background,
   },
-  scrollContent: {
+  feedContent: {
+    flexGrow: 1,
     paddingBottom: 24,
-  },
-
-  // SECTION GENERAL
-  sectionContainer: {
-    marginTop: 14,
   },
   sectionHeaderRow: {
     flexDirection: "row",
@@ -375,12 +418,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: COLORS.darkText,
-    paddingHorizontal: PADDING,
-    marginBottom: 10,
   },
   resetCategoryButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    minHeight: 44,
+    minWidth: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
     backgroundColor: COLORS.lightGreen,
     borderRadius: 6,
   },
@@ -390,10 +434,8 @@ const styles = StyleSheet.create({
     color: COLORS.primaryGreen,
   },
 
-  // 1.3 & 1.4 PRODUK GRID (2 KOLOM)
   productGrid: {
     flexDirection: "row",
-    flexWrap: "wrap",
     justifyContent: "space-between",
     paddingHorizontal: PADDING,
   },

@@ -84,11 +84,13 @@ export function HomeTopBar({ searchQuery, onSearchChange, onCartPress }: HomeTop
   return (
     <View style={styles.topBar}>
       <View style={styles.searchBar}>
-        <SearchIcon size={16} color={COLORS.mutedText} />
+        <SearchIcon size={14} color={COLORS.mutedText} />
         <TextInput
           style={styles.searchInput}
           placeholder="Cari barang preloved..."
           placeholderTextColor={COLORS.mutedText}
+          accessibilityLabel="Cari produk"
+          accessibilityHint="Cari berdasarkan nama produk atau lokasi"
           value={searchQuery}
           onChangeText={onSearchChange}
           returnKeyType="search"
@@ -96,11 +98,14 @@ export function HomeTopBar({ searchQuery, onSearchChange, onCartPress }: HomeTop
       </View>
 
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Keranjang"
+        accessibilityHint="Buka keranjang belanja"
         style={styles.cartButton}
         activeOpacity={0.7}
         onPress={onCartPress}
       >
-        <CartIcon size={22} color={COLORS.darkText} />
+        <CartIcon size={18} color={COLORS.darkText} />
         {/* Accent Red Notification Badge */}
         <View style={styles.cartBadge} />
       </TouchableOpacity>
@@ -113,7 +118,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: PADDING,
-    paddingVertical: 10,
+    paddingVertical: 6,
     backgroundColor: COLORS.white,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
@@ -135,21 +140,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.background,
     borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 40,
+    paddingHorizontal: 10,
+    minHeight: 44,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
   searchInput: {
     flex: 1,
     marginLeft: 8,
-    fontSize: 13.5,
+    fontSize: 13,
     color: COLORS.darkText,
     paddingVertical: 0,
   },
   cartButton: {
-    marginLeft: 12,
-    padding: 6,
+    marginLeft: 8,
+    width: 44,
+    height: 44,
     position: 'relative',
     justifyContent: 'center',
     alignItems: 'center',

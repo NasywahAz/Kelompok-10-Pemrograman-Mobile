@@ -24,6 +24,9 @@ export function ProfileLogoutButton({
   return (
     <View style={styles.logoutContainer}>
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={loading ? 'Sedang keluar dari akun' : 'Log out'}
+        accessibilityState={{ disabled: loading, busy: loading }}
         style={[styles.logoutButton, loading && styles.logoutButtonDisabled]}
         activeOpacity={0.8}
         onPress={onPress}

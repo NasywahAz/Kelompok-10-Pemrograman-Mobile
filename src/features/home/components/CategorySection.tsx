@@ -36,6 +36,12 @@ export function CategorySection({
               key={cat.id}
               style={styles.categoryItem}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`Kategori ${cat.name}`}
+              accessibilityState={{ selected: isSelected }}
+              accessibilityHint={
+                isSelected ? 'Hapus filter kategori' : 'Filter produk berdasarkan kategori'
+              }
               onPress={() => {
                 onSelectCategory(isSelected ? null : cat.name);
               }}
@@ -67,26 +73,28 @@ export function CategorySection({
 
 const styles = StyleSheet.create({
   sectionContainer: {
-    marginTop: 14,
+    marginTop: 10,
   },
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
     color: COLORS.darkText,
     paddingHorizontal: PADDING,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   categoryScroll: {
     paddingHorizontal: PADDING,
-    gap: 12,
+    gap: 10,
   },
   categoryItem: {
     alignItems: 'center',
-    width: 62,
+    justifyContent: 'center',
+    width: 60,
+    minHeight: 68,
   },
   categoryIconBox: {
-    width: 50,
-    height: 50,
+    width: 46,
+    height: 46,
     borderRadius: 14,
     backgroundColor: COLORS.white,
     justifyContent: 'center',
@@ -111,7 +119,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   categoryEmoji: {
-    fontSize: 22,
+    fontSize: 20,
   },
   categoryName: {
     fontSize: 11,

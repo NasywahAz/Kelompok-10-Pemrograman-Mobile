@@ -15,6 +15,7 @@ import { COLORS } from "../../constants/colors";
 import { useAuth } from "../../contexts/AuthContext";
 import { ConversationListItem } from "../../features/chat/components/ConversationListItem";
 import { useConversations } from "../../features/chat/hooks/useConversations";
+import type { ConversationSummary } from "../../features/chat/types";
 
 const CONVERSATION_POLL_INTERVAL_MS = 15000;
 
@@ -28,6 +29,22 @@ export default function ChatListRoute() {
     error,
     refresh,
   } = useConversations();
+  const openConversation = useCallback((conversationId: string) => {
+    router.push({
+      pathname: "/chat/[id]",
+      params: { id: conversationId },
+    });
+  }, []);
+  const renderConversation = useCallback(
+    ({ item }: { item: ConversationSummary }) => (
+      <ConversationListItem
+        conversation={item}
+        currentProfileId={currentProfileId ?? ""}
+        onPress={openConversation}
+      />
+    ),
+    [currentProfileId, openConversation],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -62,27 +79,24 @@ export default function ChatListRoute() {
       </View>
       {error && conversations.length > 0 ? (
         <View style={styles.inlineError}>
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity onPress={() => void refresh()}>
+          <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.retryInlineButton}
+            onPress={() => void refresh()}
+          >
             <Text style={styles.retryText}>Coba lagi</Text>
           </TouchableOpacity>
         </View>
       ) : null}
       <FlatList
+        style={styles.conversationList}
         data={conversations}
         keyExtractor={(conversation) => conversation.id}
-        renderItem={({ item }) => (
-          <ConversationListItem
-            conversation={item}
-            currentProfileId={currentProfileId ?? ""}
-            onPress={() =>
-              router.push({
-                pathname: "/chat/[id]",
-                params: { id: item.id },
-              })
-            }
-          />
-        )}
+        renderItem={renderConversation}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={7}
         contentContainerStyle={[
           styles.listContent,
           conversations.length === 0 && styles.emptyListContent,
@@ -141,6 +155,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   header: {
+    width: "100%",
+    maxWidth: 860,
+    alignSelf: "center",
     paddingHorizontal: 18,
     paddingTop: 16,
     paddingBottom: 14,
@@ -177,9 +194,22 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
   },
+  retryInlineButton: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
   listContent: {
     flexGrow: 1,
+    width: "100%",
+    maxWidth: 860,
+    alignSelf: "center",
     paddingBottom: 10,
+  },
+  conversationList: {
+    width: "100%",
+    maxWidth: 860,
+    alignSelf: "center",
   },
   emptyListContent: {
     justifyContent: "center",

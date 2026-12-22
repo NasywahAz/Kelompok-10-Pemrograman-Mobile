@@ -35,10 +35,18 @@ export default function ProfilScreen() {
     setIsLoggingOut(true);
     try {
       await signOut();
-    } catch (error) {
-      console.error('Gagal melakukan logout:', error);
-    } finally {
       router.replace('/login');
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Tidak dapat memastikan seluruh sesi lokal terhapus. Silakan coba lagi.';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(message);
+      } else {
+        Alert.alert('Logout belum selesai', message);
+      }
+    } finally {
       setIsLoggingOut(false);
     }
   };
@@ -201,6 +209,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   scrollContent: {
+    width: '100%',
+    maxWidth: 840,
+    alignSelf: 'center',
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 32,

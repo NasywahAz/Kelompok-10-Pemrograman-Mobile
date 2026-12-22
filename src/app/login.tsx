@@ -188,6 +188,8 @@ export default function LoginScreen() {
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Email</Text>
               <TextInput
+                accessibilityLabel="Email"
+                accessibilityHint="Masukkan alamat email akun Anda"
                 style={[
                   styles.input,
                   errorMessage && !email.trim() ? styles.inputError : null,
@@ -210,6 +212,8 @@ export default function LoginScreen() {
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Password</Text>
               <TextInput
+                accessibilityLabel="Password"
+                accessibilityHint="Masukkan password akun Anda"
                 style={[
                   styles.input,
                   errorMessage && (!password || password.length < 6)
@@ -232,6 +236,9 @@ export default function LoginScreen() {
 
             {/* Tombol Masuk */}
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isLoading }}
+              accessibilityLabel="Masuk"
               style={[styles.loginButton, isLoading && { opacity: 0.7 }]}
               activeOpacity={0.8}
               onPress={handleLogin}
@@ -248,6 +255,8 @@ export default function LoginScreen() {
             <View style={styles.footerContainer}>
               <Text style={styles.footerText}>Belum punya akun? </Text>
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Daftar akun baru"
                 activeOpacity={0.7}
                 onPress={handleRegisterPress}
               >
@@ -271,6 +280,9 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
     paddingVertical: 32,

@@ -4,6 +4,42 @@ import {
 } from "../services/conversationService";
 import type { ConversationSummary } from "../types";
 
+function sameMessage(
+  left: ConversationSummary["lastMessage"],
+  right: ConversationSummary["lastMessage"],
+): boolean {
+  return (
+    left?.id === right?.id &&
+    left?.body === right?.body &&
+    left?.senderId === right?.senderId &&
+    left?.isRead === right?.isRead &&
+    left?.createdAt === right?.createdAt
+  );
+}
+
+function preserveUnchangedSummaries(
+  current: ConversationSummary[],
+  next: ConversationSummary[],
+): ConversationSummary[] {
+  const currentById = new Map(current.map((conversation) => [conversation.id, conversation]));
+  return next.map((conversation) => {
+    const previous = currentById.get(conversation.id);
+    if (
+      previous &&
+      previous.partner.id === conversation.partner.id &&
+      previous.partner.name === conversation.partner.name &&
+      previous.partner.avatarUrl === conversation.partner.avatarUrl &&
+      previous.lastActivityAt === conversation.lastActivityAt &&
+      previous.unreadCount === conversation.unreadCount &&
+      previous.productName === conversation.productName &&
+      sameMessage(previous.lastMessage, conversation.lastMessage)
+    ) {
+      return previous;
+    }
+    return conversation;
+  });
+}
+
 function getErrorMessage(error: unknown): string {
   return error instanceof Error
     ? error.message
@@ -28,7 +64,9 @@ export function useConversations() {
     try {
       const result = await getConversationSummaries();
       setCurrentProfileId(result.currentProfileId);
-      setConversations(result.conversations);
+      setConversations((current) =>
+        preserveUnchangedSummaries(current, result.conversations),
+      );
       setError(null);
     } catch (loadError) {
       setError(getErrorMessage(loadError));
