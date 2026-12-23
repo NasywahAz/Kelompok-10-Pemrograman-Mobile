@@ -157,7 +157,11 @@ export default function EditProfileScreen() {
     let uploadedAvatarPath: string | undefined;
     try {
       if (avatarAsset) {
-        uploadedAvatarPath = await uploadProfileAvatar(profile.id, avatarAsset);
+        uploadedAvatarPath = await uploadProfileAvatar(
+          user.id,
+          profile.id,
+          avatarAsset,
+        );
       }
 
       let savedProfile: OwnProfile;

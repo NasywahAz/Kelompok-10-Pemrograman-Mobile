@@ -201,9 +201,35 @@ export async function uploadProductImage(
 }
 
 export async function uploadProfileAvatar(
+  authUserId: string,
   profileId: string,
   asset: ImagePickerAsset,
 ): Promise<string> {
+  const {
+    data: { session },
+    error: sessionError,
+  } = await supabase.auth.getSession();
+  if (sessionError) {
+    throw new Error(
+      `Sesi Supabase tidak dapat diverifikasi: ${sessionError.message}`,
+    );
+  }
+  if (!session?.user.id) {
+    throw new Error("Sesi Supabase tidak ditemukan. Silakan masuk kembali.");
+  }
+  if (session.user.id !== authUserId) {
+    throw new Error("Sesi Supabase tidak sesuai dengan akun yang aktif.");
+  }
+  if (
+    !profileId.trim() ||
+    profileId !== profileId.trim() ||
+    /[\\/]/.test(profileId) ||
+    profileId === "." ||
+    profileId === ".."
+  ) {
+    throw new Error("ID profil tidak valid untuk path foto profil.");
+  }
+
   const optimized = await optimizeProductImage(asset);
   const imageAsset = optimized.asset;
   const expectedFormat = validateImageAsset(imageAsset);
@@ -231,7 +257,7 @@ export async function uploadProfileAvatar(
     expectedFormat?.mimeType,
     mimeType,
   );
-  const filename = `${Date.now()}-${Math.random()
+  const filename = `avatar-${Date.now()}-${Math.random()
     .toString(36)
     .slice(2)}.${format.extension}`;
   const path = `${profileId}/${filename}`;
