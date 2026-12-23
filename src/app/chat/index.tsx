@@ -28,7 +28,6 @@ const CONVERSATION_POLL_INTERVAL_MS = 15000;
 export default function ChatListRoute() {
   const { isOffline, isChecking } = useNetworkStatus();
   const { isAuthenticated, isHydrated, appState } = useAuth();
-  const [isFocused, setIsFocused] = useState(false);
   const {
     conversations,
     currentProfileId,
@@ -36,7 +35,8 @@ export default function ChatListRoute() {
     isRefreshing,
     error,
     refresh,
-  } = useConversations(isFocused && isAuthenticated && isHydrated);
+  } = useConversations();
+  const [isFocused, setIsFocused] = useState(false);
   const refreshRef = useRef(refresh);
   const pollingControllerRef = useRef<ManagedPollingController | null>(null);
 

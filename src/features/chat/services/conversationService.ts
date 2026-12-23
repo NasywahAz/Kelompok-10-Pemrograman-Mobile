@@ -7,7 +7,6 @@ import type {
   ConversationSummary,
   ConversationThread,
 } from "../types";
-import { assertDifferentChatParticipants } from "../participantValidation";
 import { classifyApiError, withTimeout } from "../../../utils/apiReliability";
 
 function safeChatError(error: unknown, fallback: string): Error {
@@ -20,6 +19,7 @@ interface ConversationRow {
   user_two_id: string;
   last_message_at: string | null;
   created_at: string;
+  messages?: MessageRow[] | null;
 }
 
 interface ConversationProductRow {
@@ -238,10 +238,12 @@ export async function getConversationSummaries(): Promise<{
   const { data, error } = await withTimeout(
     supabase
       .from("conversations")
-      .select("id, user_one_id, user_two_id, last_message_at, created_at")
-      .or(
-        `user_one_id.eq.${currentProfileId},user_two_id.eq.${currentProfileId}`,
+      .select(
+        "id, user_one_id, user_two_id, last_message_at, created_at, messages(id, conversation_id, sender_id, conversation_product_id, body, is_read, created_at)",
       )
+      .order("created_at", { ascending: false, referencedTable: "messages" })
+      .order("id", { ascending: false, referencedTable: "messages" })
+      .limit(1, { referencedTable: "messages" })
       .order("last_message_at", { ascending: false, nullsFirst: false })
       .order("id", { ascending: false }),
     15000,
@@ -256,7 +258,7 @@ export async function getConversationSummaries(): Promise<{
   const partnerIds = rows.map((row) =>
     row.user_one_id === currentProfileId ? row.user_two_id : row.user_one_id,
   );
-  const [profiles, contexts, unreadRows, lastMessages] = await Promise.all([
+  const [profiles, contexts, unreadRows] = await Promise.all([
     getProfilesById(partnerIds),
     rows.length > 0
       ? supabase
@@ -273,28 +275,6 @@ export async function getConversationSummaries(): Promise<{
           .eq("is_read", false)
           .neq("sender_id", currentProfileId)
       : Promise.resolve({ data: [], error: null }),
-    Promise.all(
-      rows.map(async (row) => {
-        const { data: message, error: messageError } = await supabase
-          .from("messages")
-          .select(
-            "id, conversation_id, sender_id, conversation_product_id, body, is_read, created_at",
-          )
-          .eq("conversation_id", row.id)
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (messageError) {
-          throw new Error(`Gagal memuat pesan terakhir: ${messageError.message}`);
-        }
-        return [
-          row.id,
-          message ? mapMessage(message as MessageRow) : null,
-        ] as const;
-      }),
-    ),
   ]);
 
   if (contexts.error) {
@@ -322,11 +302,12 @@ export async function getConversationSummaries(): Promise<{
     );
   }
 
-  const lastMessageByConversation = new Map(lastMessages);
   const conversations = rows.map((row) => {
     const partnerId =
       row.user_one_id === currentProfileId ? row.user_two_id : row.user_one_id;
-    const lastMessage = lastMessageByConversation.get(row.id) ?? null;
+    const lastMessage = row.messages?.[0]
+      ? mapMessage(row.messages[0])
+      : null;
 
     return {
       id: row.id,
@@ -348,35 +329,6 @@ export async function getConversationSummaries(): Promise<{
   );
 
   return { currentProfileId, conversations };
-}
-
-export function subscribeToConversationList(
-  onChange: () => void,
-  onError: (error: unknown) => void,
-): () => void {
-  const channel = supabase
-    .channel("conversation-list")
-    .on(
-      "postgres_changes",
-      { event: "INSERT", schema: "public", table: "conversations" },
-      onChange,
-    )
-    .on(
-      "postgres_changes",
-      { event: "INSERT", schema: "public", table: "messages" },
-      onChange,
-    )
-    .subscribe((status, error) => {
-      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-        onError(error ?? new Error(`Realtime daftar chat ${status.toLowerCase()}.`));
-      }
-    });
-
-  return () => {
-    void supabase.removeChannel(channel).catch((error: unknown) => {
-      console.warn("[Chat] Conversation-list subscription cleanup failed.", error);
-    });
-  };
 }
 
 export async function getConversationThread(
@@ -546,9 +498,6 @@ export async function getOrCreateProductConversation(
   if (!authData.user) {
     throw new Error("Silakan masuk terlebih dahulu untuk chat dengan penjual.");
   }
-
-  const currentProfileId = await getCurrentProfileId();
-  assertDifferentChatParticipants(currentProfileId, sellerProfileId);
 
   const { data: conversationId, error } = await supabase.rpc(
     "get_or_create_conversation",

@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  getConversationSummaries,
-  subscribeToConversationList,
-} from "../services/conversationService";
+import { getConversationSummaries } from "../services/conversationService";
 import type { ConversationSummary } from "../types";
 import { sanitizeUserError } from "../../../utils/errorMessages";
 
@@ -49,14 +46,13 @@ function getErrorMessage(error: unknown): string {
   );
 }
 
-export function useConversations(isActive = true) {
+export function useConversations() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [currentProfileId, setCurrentProfileId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestInProgressRef = useRef(false);
-  const refreshQueuedRef = useRef(false);
   const isMountedRef = useRef(true);
 
   useEffect(() => {
@@ -66,9 +62,8 @@ export function useConversations(isActive = true) {
     };
   }, []);
 
-  const refresh = useCallback(async function refreshConversations(): Promise<void> {
+  const refresh = useCallback(async () => {
     if (requestInProgressRef.current) {
-      refreshQueuedRef.current = true;
       return;
     }
 
@@ -96,29 +91,8 @@ export function useConversations(isActive = true) {
         setIsLoading(false);
         setIsRefreshing(false);
       }
-      if (refreshQueuedRef.current && isMountedRef.current) {
-        refreshQueuedRef.current = false;
-        void refreshConversations();
-      }
     }
   }, []);
-
-  useEffect(() => {
-    if (!isActive) {
-      return;
-    }
-
-    return subscribeToConversationList(
-      () => {
-        void refresh();
-      },
-      (subscriptionError) => {
-        if (isMountedRef.current) {
-          setError(getErrorMessage(subscriptionError));
-        }
-      },
-    );
-  }, [isActive, refresh]);
 
   return {
     conversations,
