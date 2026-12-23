@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...Platform.select({
       ios: {
-        shadowColor: '#000',
+        shadowColor: COLORS.cardShadow,
         shadowOffset: { width: 0, height: 1.5 },
         shadowOpacity: 0.06,
         shadowRadius: 3,
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
   cardImageContainer: {
     width: '100%',
     aspectRatio: 1,
-    backgroundColor: '#F0F2F0',
+    backgroundColor: COLORS.background,
     position: 'relative',
   },
   cardImage: {
@@ -159,12 +159,12 @@ const styles = StyleSheet.create({
   productPrice: {
     fontSize: 15.5,
     fontWeight: '700',
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     marginTop: 2,
   },
   conditionBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.softBurgundy,
     paddingHorizontal: 6,
     paddingVertical: 2.5,
     borderRadius: 4,
@@ -173,7 +173,7 @@ const styles = StyleSheet.create({
   conditionBadgeText: {
     fontSize: 10,
     fontWeight: '600',
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
   },
   locationRow: {
     flexDirection: 'row',

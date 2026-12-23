@@ -196,6 +196,11 @@ export async function getProductDetail(productId: string): Promise<Product> {
   return mapSupabaseProductToUi(data as unknown as RawProductPayload);
 }
 
+export async function getOwnedProductDetail(productId: string): Promise<Product> {
+  const { row } = await getOwnedProductRow(productId);
+  return mapSupabaseProductToUi(row);
+}
+
 export async function createProductDraft(
   input: ProductInput,
 ): Promise<{ id: string; profileId: string }> {

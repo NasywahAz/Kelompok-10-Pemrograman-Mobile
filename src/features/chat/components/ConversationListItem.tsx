@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   product: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 11,
     fontWeight: "600",
   },
@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 5,
     borderRadius: 10,
-    backgroundColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.primaryBurgundy,
   },
   unreadText: {
     color: COLORS.white,

@@ -14,6 +14,7 @@ import {
 } from "./imageValidation";
 
 const PRODUCT_IMAGES_BUCKET = "product-images";
+const PROFILE_AVATARS_BUCKET = "profile-avatars";
 const MAX_IMAGE_LONG_SIDE = 1600;
 const IMAGE_COMPRESSION_QUALITY = 0.78;
 
@@ -197,6 +198,71 @@ export async function uploadProductImage(
   }
 
   return data.path;
+}
+
+export async function uploadProfileAvatar(
+  profileId: string,
+  asset: ImagePickerAsset,
+): Promise<string> {
+  const optimized = await optimizeProductImage(asset);
+  const imageAsset = optimized.asset;
+  const expectedFormat = validateImageAsset(imageAsset);
+  let imageData: ProductImageData;
+  let mimeType: string;
+  try {
+    const readResult = await readImageAsset(imageAsset);
+    imageData = readResult.data;
+    mimeType = readResult.mimeType;
+  } finally {
+    if (optimized.temporaryUri) {
+      try {
+        new ExpoFile(optimized.temporaryUri).delete();
+      } catch (cleanupError) {
+        console.warn(
+          "[ImageUpload] Temporary processed avatar cleanup failed:",
+          cleanupError,
+        );
+      }
+    }
+  }
+
+  const format = await validateImageData(
+    imageData,
+    expectedFormat?.mimeType,
+    mimeType,
+  );
+  const filename = `${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2)}.${format.extension}`;
+  const path = `${profileId}/${filename}`;
+  const { data, error } = await supabase.storage
+    .from(PROFILE_AVATARS_BUCKET)
+    .upload(path, imageData, {
+      contentType: format.mimeType,
+      upsert: false,
+    });
+
+  if (error) {
+    throw new Error(`Upload foto profil gagal: ${error.message}`);
+  }
+  if (!data?.path) {
+    throw new Error("Storage tidak mengembalikan path foto profil.");
+  }
+
+  return data.path;
+}
+
+export async function removeProfileAvatar(path: string): Promise<void> {
+  if (!path.trim()) {
+    return;
+  }
+
+  const { error } = await supabase.storage
+    .from(PROFILE_AVATARS_BUCKET)
+    .remove([path]);
+  if (error) {
+    throw new Error(`Cleanup foto profil di Storage gagal: ${error.message}`);
+  }
 }
 
 export async function removeProductImages(paths: string[]): Promise<void> {

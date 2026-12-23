@@ -12,6 +12,7 @@ import {
   getCurrentSellerProfileId,
   getMyProducts,
   getProductDetail,
+  getOwnedProductDetail,
   getProductImageForRemoval,
   getProductImagePath,
   insertProductImageRecords,
@@ -137,7 +138,10 @@ async function cleanupStorage(paths: string[], context: string): Promise<string[
   }
 }
 
-export function useSellProduct(enabled: boolean) {
+export function useSellProduct(
+  enabled: boolean,
+  loadOwnedProducts = true,
+) {
   const [form, setForm] = useState<SellFormState>(EMPTY_FORM);
   const [selectedImages, setSelectedImages] = useState<ImagePickerAsset[]>([]);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -154,7 +158,7 @@ export function useSellProduct(enabled: boolean) {
   const saveInProgressRef = useRef(false);
 
   const loadProducts = useCallback(async () => {
-    if (!enabled || loadProductsInProgressRef.current) {
+    if (!enabled || !loadOwnedProducts || loadProductsInProgressRef.current) {
       return;
     }
 
@@ -170,7 +174,7 @@ export function useSellProduct(enabled: boolean) {
       setIsLoadingProducts(false);
       loadProductsInProgressRef.current = false;
     }
-  }, [enabled]);
+  }, [enabled, loadOwnedProducts]);
 
   useEffect(() => {
     void Promise.resolve().then(loadProducts);
@@ -220,7 +224,7 @@ export function useSellProduct(enabled: boolean) {
     setErrorMessage("");
     setValidationErrors({});
     try {
-      const product = await getProductDetail(productId);
+      const product = await getOwnedProductDetail(productId);
       setEditingProduct(product);
       setExistingImages(product.images);
       setSelectedImages([]);

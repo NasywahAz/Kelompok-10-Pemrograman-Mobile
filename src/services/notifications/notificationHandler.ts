@@ -3,6 +3,7 @@ import * as Device from 'expo-device';
 import { isRunningInExpoGo } from 'expo';
 import { Platform } from 'react-native';
 import type { DevicePushToken } from 'expo-notifications';
+import { COLORS } from '../../constants/colors';
 import { API_REGISTER_PUSH_TOKEN_URL } from '../api/endpoints';
 import {
   getPushTokenRegistrations,
@@ -73,7 +74,7 @@ async function registerForPushNotificationsAsync(
         name: 'default',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#208AEF',
+        lightColor: COLORS.primaryBurgundy,
       });
     }
 

@@ -1,7 +1,7 @@
 import * as ImagePicker from "expo-image-picker";
 import * as ExpoLinking from "expo-linking";
-import { Redirect, router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import {
   ActivityIndicator,
@@ -37,29 +37,31 @@ import { getCurrentProductLocation } from "../services/location/locationService"
 
 export default function JualScreen() {
   const { isAuthenticated, isHydrated } = useAuth();
-  const { isOffline, isChecking, reconnectVersion } = useNetworkStatus();
+  const { isOffline, isChecking, checkConnection } = useNetworkStatus();
+  const editProductIdParam = useLocalSearchParams<{
+    editProductId?: string | string[];
+  }>().editProductId;
+  const editProductId = Array.isArray(editProductIdParam)
+    ? editProductIdParam[0]
+    : editProductIdParam;
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const productsSectionOffset = useRef(0);
   const detailsSectionOffset = useRef(0);
   const validationFieldOffsets = useRef<
     Partial<Record<SellValidationField, number>>
   >({});
   const submitInProgressRef = useRef(false);
   const confirmationInProgressRef = useRef(false);
-  const deletionInProgressRef = useRef(false);
+  const requestedEditProductIdRef = useRef<string | null>(null);
   const {
     form,
     setField,
     selectedImages,
     existingImages,
-    products,
     editingProduct,
     errorMessage,
     setErrorMessage,
     validationErrors,
-    loadProducts,
     isSaving,
-    isLoadingProducts,
     isLoadingEditor,
     isManagingPhotos,
     addImages,
@@ -70,8 +72,7 @@ export default function JualScreen() {
     removeExistingImage,
     replaceExistingImage,
     moveExistingImage,
-    deleteProduct,
-  } = useSellProduct(isHydrated && isAuthenticated);
+  } = useSellProduct(isHydrated && isAuthenticated, false);
   const [productLocation, setProductLocation] =
     useState<ProductLocation | null>(null);
   const [isGettingLocation, setIsGettingLocation] = useState(false);
@@ -80,28 +81,42 @@ export default function JualScreen() {
   const [showCatalogButton, setShowCatalogButton] = useState(false);
   const [successfulUploadProductName, setSuccessfulUploadProductName] =
     useState<string | null>(null);
-  const [productToDelete, setProductToDelete] = useState<{
-    id: string;
-    name: string;
-  } | null>(null);
-  const [isDeletingProduct, setIsDeletingProduct] = useState(false);
   const [validationPrompt, setValidationPrompt] = useState<{
     fields: SellValidationField[];
     messages: string[];
   } | null>(null);
 
-  useEffect(() => {
-    if (reconnectVersion > 0 && !isOffline) {
-      void loadProducts();
-    }
-  }, [reconnectVersion, isOffline, loadProducts]);
-
-  const reportError = (error: unknown) => {
+  const reportError = useCallback((error: unknown) => {
     const message =
       error instanceof Error ? error.message : "Terjadi kesalahan yang tidak diketahui.";
     setErrorMessage(message);
     console.error("[Jual] Operasi produk gagal:", error);
-  };
+  }, [setErrorMessage]);
+
+  useEffect(() => {
+    if (
+      !isHydrated ||
+      !isAuthenticated ||
+      !editProductId ||
+      requestedEditProductIdRef.current === editProductId
+    ) {
+      return;
+    }
+
+    requestedEditProductIdRef.current = editProductId;
+    setProductLocation(null);
+    setErrorMessage("");
+    void editProduct(editProductId)
+      .then(() => scrollRef.current?.scrollTo({ y: 0, animated: true }))
+      .catch(reportError);
+  }, [
+    editProduct,
+    editProductId,
+    isAuthenticated,
+    isHydrated,
+    reportError,
+    setErrorMessage,
+  ]);
 
   const updateField = (field: keyof typeof form, value: string) => {
     setSuccessMessage("");
@@ -271,8 +286,15 @@ export default function JualScreen() {
 
       setProductLocation(null);
       setSuccessMessage("Perubahan produk berhasil disimpan.");
-      if (Platform.OS !== "web") {
-        Alert.alert("Berhasil", "Perubahan produk berhasil disimpan.");
+      if (Platform.OS === "web") {
+        if (typeof window !== "undefined") {
+          window.alert("Perubahan produk berhasil disimpan.");
+        }
+        router.back();
+      } else {
+        Alert.alert("Berhasil", "Perubahan produk berhasil disimpan.", [
+          { text: "Kembali", onPress: () => router.back() },
+        ]);
       }
     } catch (error) {
       if (error instanceof SellProductValidationError) {
@@ -311,7 +333,7 @@ export default function JualScreen() {
     });
   };
 
-  const handleSuccessfulUploadConfirmation = async () => {
+  const handleSuccessfulUploadConfirmation = () => {
     if (
       successfulUploadProductName === null ||
       confirmationInProgressRef.current
@@ -325,55 +347,13 @@ export default function JualScreen() {
     setProductLocation(null);
     setSuccessMessage("Produk berhasil dibuat dan sudah aktif di katalog.");
     setShowCatalogButton(true);
-    try {
-      await loadProducts();
-      scrollRef.current?.scrollTo({
-        y: Math.max(0, productsSectionOffset.current - 12),
-        animated: true,
-      });
-    } finally {
-      confirmationInProgressRef.current = false;
-    }
-  };
-
-  const openDeleteConfirmation = (productId: string, productName: string) => {
-    if (deletionInProgressRef.current || isManagingPhotos || isSaving) {
-      return;
-    }
-    setErrorMessage("");
-    setProductToDelete({ id: productId, name: productName });
-  };
-
-  const handleCancelDelete = () => {
-    if (!deletionInProgressRef.current) {
-      setProductToDelete(null);
-    }
-  };
-
-  const handleDeleteProduct = async () => {
-    if (!productToDelete || deletionInProgressRef.current) {
-      return;
-    }
-
-    deletionInProgressRef.current = true;
-    setIsDeletingProduct(true);
-    try {
-      await deleteProduct(productToDelete.id);
-      setProductToDelete(null);
-      setSuccessMessage("Produk dan foto terkait berhasil dihapus.");
-    } catch (error) {
-      setProductToDelete(null);
-      reportError(error);
-    } finally {
-      setIsDeletingProduct(false);
-      deletionInProgressRef.current = false;
-    }
+    confirmationInProgressRef.current = false;
   };
 
   if (!isHydrated) {
     return (
       <SafeAreaView style={styles.centerContainer}>
-        <ActivityIndicator size="large" color={COLORS.primaryGreen} />
+        <ActivityIndicator size="large" color={COLORS.primaryBurgundy} />
       </SafeAreaView>
     );
   }
@@ -389,11 +369,13 @@ export default function JualScreen() {
       <OfflineBanner
         visible={isOffline || isChecking}
         isChecking={isChecking && !isOffline}
-        onRetry={() => void loadProducts()}
+        onRetry={() => void checkConnection()}
       />
       {/* Top Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Jual Barang</Text>
+        <Text style={styles.headerTitle}>
+          {editProductId ? "Edit Produk" : "Jual Barang"}
+        </Text>
       </View>
 
       <KeyboardAvoidingView
@@ -645,16 +627,6 @@ export default function JualScreen() {
           {errorMessage ? (
             <View style={styles.errorContainer}>
               <Text style={styles.errorText}>⚠️ {errorMessage}</Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                style={styles.retryButton}
-                disabled={isLoadingProducts || isSaving || isLoadingEditor}
-                onPress={() => {
-                  void loadProducts();
-                }}
-              >
-                <Text style={styles.retryButtonText}>Coba Lagi</Text>
-              </TouchableOpacity>
             </View>
           ) : null}
 
@@ -911,7 +883,7 @@ export default function JualScreen() {
                 disabled={isGettingLocation || isSaving || isLoadingEditor}
               >
                 {isGettingLocation ? (
-                  <ActivityIndicator color={COLORS.primaryGreen} />
+                  <ActivityIndicator color={COLORS.primaryBurgundy} />
                 ) : (
                   <Text style={styles.locationButtonText}>
                     ◎ Gunakan Lokasi Saat Ini
@@ -1041,6 +1013,9 @@ export default function JualScreen() {
                 onPress={() => {
                   resetForm();
                   setProductLocation(null);
+                  if (editProductId) {
+                    router.back();
+                  }
                 }}
               >
                 <Text style={styles.cancelEditText}>Batal mengedit</Text>
@@ -1048,84 +1023,6 @@ export default function JualScreen() {
             ) : null}
           </View>
 
-          <View
-            style={styles.sectionCard}
-            onLayout={(event) => {
-              productsSectionOffset.current = event.nativeEvent.layout.y;
-            }}
-          >
-            <Text style={styles.sectionTitle}>Produk Saya</Text>
-            <Text style={styles.sectionSubtitle}>
-              Produk draft dan aktif yang dimiliki akun ini
-            </Text>
-            {isLoadingProducts || isLoadingEditor ? (
-              <ActivityIndicator color={COLORS.primaryGreen} />
-            ) : products.length === 0 ? (
-              <Text style={styles.emptyProductsText}>
-                Belum ada produk untuk ditampilkan.
-              </Text>
-            ) : (
-              products.map((product) => (
-                <View key={product.id} style={styles.ownedProductCard}>
-                  {product.image ? (
-                    <Image
-                      source={{ uri: product.image }}
-                      style={styles.ownedProductImage}
-                    />
-                  ) : (
-                    <View style={styles.ownedProductImagePlaceholder}>
-                      <Text style={styles.emptyProductsText}>Tanpa foto</Text>
-                    </View>
-                  )}
-                  <View style={styles.ownedProductDetails}>
-                    <Text style={styles.ownedProductName} numberOfLines={2}>
-                      {product.name}
-                    </Text>
-                    <Text style={styles.ownedProductPrice}>
-                      {formatRupiah(product.price)}
-                    </Text>
-                    <Text style={styles.ownedProductStatus}>
-                      Status: {product.status}
-                    </Text>
-                    <View style={styles.ownedProductActions}>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={`Edit produk ${product.name}`}
-                        style={[styles.smallButton, styles.changeButton]}
-                        disabled={
-                          isManagingPhotos || isLoadingEditor || isSaving
-                        }
-                        onPress={() => {
-                          setProductLocation(null);
-                          setSuccessMessage("");
-                          setShowCatalogButton(false);
-                          void editProduct(product.id)
-                            .then(() => scrollRef.current?.scrollTo({ y: 0, animated: true }))
-                            .catch(reportError);
-                        }}
-                      >
-                        <Text style={styles.smallButtonText}>Edit</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={`Hapus produk ${product.name}`}
-                        accessibilityState={{ disabled: isManagingPhotos || isSaving || isDeletingProduct }}
-                        style={[styles.smallButton, styles.removeButton]}
-                        disabled={
-                          isManagingPhotos || isSaving || isDeletingProduct
-                        }
-                        onPress={() =>
-                          openDeleteConfirmation(product.id, product.name)
-                        }
-                      >
-                        <Text style={styles.removeButtonText}>Hapus</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                </View>
-              ))
-            )}
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -1244,85 +1141,6 @@ export default function JualScreen() {
         </ScrollView>
       </Modal>
 
-      <Modal
-        transparent
-        visible={
-          productToDelete !== null &&
-          validationPrompt === null &&
-          successfulUploadProductName === null
-        }
-        animationType="fade"
-        supportedOrientations={[
-          "portrait",
-          "portrait-upside-down",
-          "landscape",
-          "landscape-left",
-          "landscape-right",
-        ]}
-        onRequestClose={handleCancelDelete}
-      >
-        <ScrollView
-          style={styles.successModalOverlay}
-          contentContainerStyle={styles.successModalScrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={[styles.successModalCard, styles.deleteModalCard]}>
-            <View style={styles.deleteModalIconCircle}>
-              <View style={styles.trashIconHandle} />
-              <View style={styles.trashIconLid} />
-              <View style={styles.trashIconBody}>
-                <View style={styles.trashIconLine} />
-                <View style={styles.trashIconLine} />
-              </View>
-            </View>
-            <Text style={styles.successModalTitle}>Hapus Barang?</Text>
-            <Text style={styles.successModalMessage}>
-              Anda yakin ingin menghapus barang ini?
-            </Text>
-            {productToDelete ? (
-              <Text style={styles.deleteModalProductName} numberOfLines={2}>
-                {productToDelete.name}
-              </Text>
-            ) : null}
-            <View style={styles.deleteModalActions}>
-              <TouchableOpacity
-                style={[
-                  styles.deleteModalButton,
-                  styles.deleteModalCancelButton,
-                  isDeletingProduct && styles.buttonDisabled,
-                ]}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel="Batalkan penghapusan produk"
-                disabled={isDeletingProduct}
-                onPress={handleCancelDelete}
-              >
-                <Text style={styles.deleteModalCancelText}>Batal</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.deleteModalButton,
-                  styles.deleteModalConfirmButton,
-                  isDeletingProduct && styles.buttonDisabled,
-                ]}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel="Konfirmasi hapus produk"
-                accessibilityState={{ disabled: isDeletingProduct, busy: isDeletingProduct }}
-                disabled={isDeletingProduct}
-                onPress={() => void handleDeleteProduct()}
-              >
-                {isDeletingProduct ? (
-                  <ActivityIndicator size="small" color={COLORS.white} />
-                ) : null}
-                <Text style={styles.deleteModalConfirmText}>
-                  {isDeletingProduct ? "Menghapus..." : "Ya, Hapus"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </ScrollView>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -1379,7 +1197,7 @@ const styles = StyleSheet.create({
     gap: 12,
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: COLORS.cardShadow,
         shadowOffset: { width: 0, height: 1 },
         shadowOpacity: 0.04,
         shadowRadius: 2,
@@ -1436,7 +1254,7 @@ const styles = StyleSheet.create({
     width: 116,
     height: 96,
     borderRadius: 7,
-    backgroundColor: "#EAEAEA",
+    backgroundColor: COLORS.background,
   },
   imageTileLabel: {
     color: COLORS.darkText,
@@ -1459,12 +1277,14 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     borderRadius: 7,
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     alignItems: "center",
     justifyContent: "center",
   },
   imageOrderText: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 10,
     fontWeight: "700",
   },
@@ -1478,7 +1298,7 @@ const styles = StyleSheet.create({
     height: 200,
     borderRadius: 10,
     resizeMode: "cover",
-    backgroundColor: "#EAEAEA",
+    backgroundColor: COLORS.background,
   },
   previewActions: {
     flexDirection: "row",
@@ -1494,17 +1314,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   changeButton: {
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.white,
     borderWidth: 1,
-    borderColor: COLORS.primaryGreen,
+    borderColor: COLORS.primaryBurgundy,
   },
   smallButtonText: {
     fontSize: 12.5,
     fontWeight: "600",
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
   },
   removeButton: {
-    backgroundColor: "#FDEDEC",
+    backgroundColor: COLORS.errorBackground,
     borderWidth: 1,
     borderColor: COLORS.accentRed,
   },
@@ -1524,13 +1344,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     minHeight: 48,
-    backgroundColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.primaryBurgundy,
     paddingVertical: 12,
     borderRadius: 10,
     gap: 6,
     ...Platform.select({
       ios: {
-        shadowColor: COLORS.primaryGreen,
+        shadowColor: COLORS.primaryBurgundy,
         shadowOffset: { width: 0, height: 1.5 },
         shadowOpacity: 0.25,
         shadowRadius: 2,
@@ -1541,9 +1361,9 @@ const styles = StyleSheet.create({
     }),
   },
   photoActionButtonSecondary: {
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.white,
     borderWidth: 1,
-    borderColor: COLORS.primaryGreen,
+    borderColor: COLORS.primaryBurgundy,
     ...Platform.select({
       ios: {
         shadowOpacity: 0,
@@ -1564,13 +1384,13 @@ const styles = StyleSheet.create({
   photoActionButtonTextSecondary: {
     fontSize: 13.5,
     fontWeight: "700",
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
   },
   buttonDisabled: {
     opacity: 0.6,
   },
   errorContainer: {
-    backgroundColor: "#FDEDEC",
+    backgroundColor: COLORS.errorBackground,
     borderWidth: 1,
     borderColor: COLORS.accentRed,
     borderRadius: 10,
@@ -1583,38 +1403,22 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     lineHeight: 18,
   },
-  retryButton: {
-    alignSelf: "flex-start",
-    marginTop: 8,
-    minHeight: 36,
-    justifyContent: "center",
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.accentRed,
-  },
-  retryButtonText: {
-    color: COLORS.accentRed,
-    fontSize: 12,
-    fontWeight: "700",
-  },
   validationErrorText: {
     color: COLORS.accentRed,
     fontSize: 12,
     fontWeight: "600",
   },
   successContainer: {
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.white,
     borderWidth: 1,
-    borderColor: COLORS.primaryGreen,
+    borderColor: COLORS.primaryBurgundy,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
     gap: 8,
   },
   successText: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 13,
     fontWeight: "600",
     lineHeight: 18,
@@ -1622,7 +1426,7 @@ const styles = StyleSheet.create({
   successAction: {
     minHeight: 38,
     borderRadius: 8,
-    backgroundColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.primaryBurgundy,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1633,7 +1437,7 @@ const styles = StyleSheet.create({
   },
   successModalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(25, 35, 30, 0.55)",
+    backgroundColor: COLORS.overlay,
   },
   successModalScrollContent: {
     flexGrow: 1,
@@ -1650,11 +1454,11 @@ const styles = StyleSheet.create({
     padding: 24,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: COLORS.lightGreen,
+    borderColor: COLORS.border,
     backgroundColor: COLORS.white,
     ...Platform.select({
       ios: {
-        shadowColor: "#000",
+        shadowColor: COLORS.cardShadow,
         shadowOffset: { width: 0, height: 8 },
         shadowOpacity: 0.16,
         shadowRadius: 18,
@@ -1670,10 +1474,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 34,
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.softBurgundy,
   },
   successModalIcon: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 38,
     fontWeight: "700",
     lineHeight: 44,
@@ -1718,89 +1522,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 12,
-    backgroundColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.primaryBurgundy,
   },
   successModalButtonText: {
-    color: COLORS.white,
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  deleteModalCard: {
-    borderColor: "#F5DADA",
-  },
-  deleteModalIconCircle: {
-    width: 68,
-    height: 68,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 34,
-    backgroundColor: "#FDEDEC",
-  },
-  trashIconHandle: {
-    width: 10,
-    height: 3,
-    marginBottom: 1,
-    borderRadius: 2,
-    backgroundColor: COLORS.accentRed,
-  },
-  trashIconLid: {
-    width: 28,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: COLORS.accentRed,
-  },
-  trashIconBody: {
-    width: 23,
-    height: 21,
-    flexDirection: "row",
-    justifyContent: "space-evenly",
-    paddingVertical: 3,
-    borderWidth: 2,
-    borderTopWidth: 0,
-    borderColor: COLORS.accentRed,
-    borderBottomLeftRadius: 5,
-    borderBottomRightRadius: 5,
-  },
-  trashIconLine: {
-    width: 2,
-    height: 11,
-    borderRadius: 1,
-    backgroundColor: COLORS.accentRed,
-  },
-  deleteModalProductName: {
-    color: COLORS.darkText,
-    fontSize: 14,
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  deleteModalActions: {
-    width: "100%",
-    flexDirection: "row",
-    gap: 10,
-  },
-  deleteModalButton: {
-    flex: 1,
-    minHeight: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    borderRadius: 12,
-  },
-  deleteModalCancelButton: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
-  },
-  deleteModalCancelText: {
-    color: COLORS.darkText,
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  deleteModalConfirmButton: {
-    backgroundColor: COLORS.accentRed,
-  },
-  deleteModalConfirmText: {
     color: COLORS.white,
     fontSize: 14,
     fontWeight: "700",
@@ -1811,10 +1535,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 34,
-    backgroundColor: "#FFF4DD",
+    backgroundColor: COLORS.warningBackground,
   },
   validationModalIcon: {
-    color: "#855A00",
+    color: COLORS.warningText,
     fontSize: 34,
     fontWeight: "800",
     lineHeight: 40,
@@ -1861,7 +1585,7 @@ const styles = StyleSheet.create({
   priceFormattedText: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
   },
   requiredStar: {
     color: COLORS.accentRed,
@@ -1889,15 +1613,15 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 9,
     borderWidth: 1,
-    borderColor: COLORS.primaryGreen,
-    backgroundColor: COLORS.lightGreen,
+    borderColor: COLORS.primaryBurgundy,
+    backgroundColor: COLORS.white,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 12,
     marginTop: 9,
   },
   locationButtonText: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 13,
     fontWeight: "700",
   },
@@ -1909,12 +1633,12 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   locationResultTitle: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontWeight: "700",
     fontSize: 12.5,
   },
   locationFallbackText: {
-    color: "#A66B1F",
+    color: COLORS.warningText,
     fontSize: 11.5,
     lineHeight: 17,
   },
@@ -1941,8 +1665,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   categoryChipSelected: {
-    backgroundColor: COLORS.lightGreen,
-    borderColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.softBurgundy,
+    borderColor: COLORS.darkBurgundy,
     borderWidth: 1.5,
   },
   categoryChipEmoji: {
@@ -1954,7 +1678,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   categoryChipTextSelected: {
-    color: COLORS.primaryGreen,
+    color: COLORS.darkBurgundy,
     fontWeight: "700",
   },
   conditionsGrid: {
@@ -1973,8 +1697,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   conditionChipSelected: {
-    backgroundColor: COLORS.lightGreen,
-    borderColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.softBurgundy,
+    borderColor: COLORS.darkBurgundy,
     borderWidth: 1.5,
   },
   conditionChipText: {
@@ -1983,7 +1707,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   conditionChipTextSelected: {
-    color: COLORS.primaryGreen,
+    color: COLORS.darkBurgundy,
     fontWeight: "700",
   },
   submitSection: {
@@ -1991,14 +1715,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   submitButton: {
-    backgroundColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.primaryBurgundy,
     borderRadius: 10,
     height: 50,
     justifyContent: "center",
     alignItems: "center",
     ...Platform.select({
       ios: {
-        shadowColor: COLORS.primaryGreen,
+        shadowColor: COLORS.primaryBurgundy,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.3,
         shadowRadius: 3,
@@ -2027,56 +1751,5 @@ const styles = StyleSheet.create({
     color: COLORS.mutedText,
     fontSize: 13,
     fontWeight: "600",
-  },
-  emptyProductsText: {
-    color: COLORS.mutedText,
-    fontSize: 12,
-  },
-  ownedProductCard: {
-    flexDirection: "row",
-    gap: 12,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    backgroundColor: COLORS.background,
-  },
-  ownedProductImage: {
-    width: 88,
-    height: 104,
-    borderRadius: 8,
-    backgroundColor: "#EAEAEA",
-  },
-  ownedProductImagePlaceholder: {
-    width: 88,
-    height: 104,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.lightGreen,
-  },
-  ownedProductDetails: {
-    flex: 1,
-    gap: 4,
-  },
-  ownedProductName: {
-    color: COLORS.darkText,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  ownedProductPrice: {
-    color: COLORS.primaryGreen,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  ownedProductStatus: {
-    color: COLORS.mutedText,
-    fontSize: 11,
-    textTransform: "capitalize",
-  },
-  ownedProductActions: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 4,
   },
 });

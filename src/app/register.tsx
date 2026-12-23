@@ -37,8 +37,16 @@ export default function RegisterScreen() {
 
   const handleRegister = async () => {
     setErrorMessage('');
+    const showFormError = (message: string, title = 'Perhatian') => {
+      setErrorMessage(message);
+      Alert.alert(title, message);
+    };
+
     if (!isHydrated) {
-      Alert.alert('Mohon Tunggu', 'Sesi autentikasi sedang diperiksa. Silakan coba lagi.');
+      showFormError(
+        'Sesi autentikasi sedang diperiksa. Silakan coba lagi.',
+        'Mohon Tunggu',
+      );
       return;
     }
 
@@ -52,43 +60,42 @@ export default function RegisterScreen() {
     const trimmedEmail = email.trim();
 
     if (!trimmedName) {
-      Alert.alert('Perhatian', 'Nama lengkap wajib diisi.');
+      showFormError('Nama lengkap wajib diisi.');
       return;
     }
 
     if (!normalizedUsername) {
-      Alert.alert('Perhatian', 'Username wajib diisi.');
+      showFormError('Username wajib diisi.');
       return;
     }
 
     const usernameRegex = /^[a-z0-9_]{3,20}$/;
     if (!usernameRegex.test(normalizedUsername)) {
-      Alert.alert(
-        'Perhatian',
+      showFormError(
         'Username harus 3–20 karakter dan hanya boleh berisi huruf kecil, angka, dan underscore (_).'
       );
       return;
     }
 
     if (!trimmedEmail) {
-      Alert.alert('Perhatian', 'Email wajib diisi.');
+      showFormError('Email wajib diisi.');
       return;
     }
 
     // Validasi format email dasar
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(trimmedEmail)) {
-      Alert.alert('Perhatian', 'Format email tidak valid.');
+      showFormError('Format email tidak valid.');
       return;
     }
 
     if (!password) {
-      Alert.alert('Perhatian', 'Password wajib diisi.');
+      showFormError('Password wajib diisi.');
       return;
     }
 
     if (password.length < 6) {
-      Alert.alert('Perhatian', 'Password minimal 6 karakter.');
+      showFormError('Password minimal 6 karakter.');
       return;
     }
 
@@ -128,7 +135,7 @@ export default function RegisterScreen() {
       }
 
       if (!data.user) {
-        Alert.alert('Gagal Daftar', 'Gagal membuat akun pengguna.');
+        showFormError('Gagal membuat akun pengguna.', 'Gagal Daftar');
         return;
       }
 
@@ -161,15 +168,12 @@ export default function RegisterScreen() {
       ]);
     } catch (error) {
       console.error('[Register] Terjadi kesalahan saat registrasi.');
-      setErrorMessage(
+      showFormError(
         classifyApiError(
           error,
           'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi internet Anda.',
         ),
-      );
-      Alert.alert(
         'Koneksi Gagal',
-        'Tidak dapat terhubung ke layanan autentikasi. Pastikan koneksi internet Anda tersedia.'
       );
     } finally {
       isRegisteringRef.current = false;
@@ -185,69 +189,81 @@ export default function RegisterScreen() {
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
         style={styles.keyboardView}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
+          style={styles.panel}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
-          {/* Header Register */}
+          <View style={styles.topSpacer} />
           <View style={styles.headerContainer}>
-            <Text style={styles.title}>Daftar Akun</Text>
+            <Text style={styles.title}>Registrasi</Text>
             <Text style={styles.subtitle}>
-              Masukkan data untuk membuat akun Preloved
+              Masukkan data untuk membuat akun PrelovedGo
             </Text>
           </View>
+          <View style={styles.headerSpacer} />
 
-          {/* Form Input */}
           <View style={styles.formContainer}>
             {errorMessage ? (
               <View style={styles.errorContainer}>
                 <Text style={styles.errorText}>{errorMessage}</Text>
               </View>
             ) : null}
-            {/* Input Nama Lengkap */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Nama Lengkap</Text>
+
+            <View style={styles.input}>
+              <RegisterFieldIcon name="name" />
               <TextInput
                 accessibilityLabel="Nama lengkap"
-                style={styles.input}
+                accessibilityHint="Masukkan nama lengkap Anda"
+                style={styles.inputText}
                 placeholder="Nama Lengkap"
                 placeholderTextColor={COLORS.mutedText}
                 value={name}
-                onChangeText={setName}
+                onChangeText={(value) => {
+                  setName(value);
+                  if (errorMessage) setErrorMessage('');
+                }}
                 autoCapitalize="words"
                 returnKeyType="next"
               />
             </View>
 
-            {/* Input Username */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Username</Text>
+            <View style={styles.input}>
+              <RegisterFieldIcon name="username" />
               <TextInput
                 accessibilityLabel="Username"
-                style={styles.input}
+                accessibilityHint="Username 3 sampai 20 karakter"
+                style={styles.inputText}
                 placeholder="Username"
                 placeholderTextColor={COLORS.mutedText}
                 value={username}
-                onChangeText={setUsername}
+                onChangeText={(value) => {
+                  setUsername(value);
+                  if (errorMessage) setErrorMessage('');
+                }}
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="next"
               />
             </View>
 
-            {/* Input Email */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Email</Text>
+            <View style={styles.input}>
+              <RegisterFieldIcon name="email" />
               <TextInput
                 accessibilityLabel="Email"
-                style={styles.input}
+                accessibilityHint="Masukkan alamat email Anda"
+                style={styles.inputText}
                 placeholder="Email"
                 placeholderTextColor={COLORS.mutedText}
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(value) => {
+                  setEmail(value);
+                  if (errorMessage) setErrorMessage('');
+                }}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -255,53 +271,58 @@ export default function RegisterScreen() {
               />
             </View>
 
-            {/* Input Password */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Password</Text>
+            <View style={styles.input}>
+              <RegisterFieldIcon name="password" />
               <TextInput
                 accessibilityLabel="Password"
-                style={styles.input}
+                accessibilityHint="Minimal 6 karakter"
+                style={styles.inputText}
                 placeholder="Password"
                 placeholderTextColor={COLORS.mutedText}
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(value) => {
+                  setPassword(value);
+                  if (errorMessage) setErrorMessage('');
+                }}
                 secureTextEntry={true}
                 autoCapitalize="none"
                 returnKeyType="done"
                 onSubmitEditing={handleRegister}
               />
             </View>
+          </View>
 
-            {/* Tombol Daftar */}
+          <View style={styles.actionSpacer} />
+          <View style={styles.actions}>
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityState={{ disabled: isLoading }}
               accessibilityLabel="Daftar"
-              style={[styles.registerButton, isLoading && { opacity: 0.7 }]}
+              style={[styles.registerButton, isLoading && styles.disabledButton]}
               activeOpacity={0.8}
               onPress={handleRegister}
               disabled={isLoading}
             >
               {isLoading ? (
-                <ActivityIndicator color={COLORS.white} />
+                <ActivityIndicator color={COLORS.mutedText} />
               ) : (
-                <Text style={styles.registerButtonText}>Daftar</Text>
+                <Text style={styles.registerButtonText}>DAFTAR</Text>
               )}
             </TouchableOpacity>
 
-            {/* Teks Sudah punya akun? Masuk */}
             <View style={styles.footerContainer}>
               <Text style={styles.footerText}>Sudah punya akun? </Text>
               <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Masuk ke akun"
+                accessibilityRole="link"
+                accessibilityLabel="Masuk di sini"
                 activeOpacity={0.7}
                 onPress={handleLoginPress}
               >
-                <Text style={styles.loginLink}>Masuk</Text>
+                <Text style={styles.loginLink}>Masuk di sini</Text>
               </TouchableOpacity>
             </View>
           </View>
+          <View style={styles.bottomSpacer} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -311,116 +332,270 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: COLORS.white,
   },
   keyboardView: {
     flex: 1,
+    padding: 8,
+  },
+  panel: {
+    flex: 1,
+    backgroundColor: COLORS.primaryBurgundy,
+    borderRadius: 44,
+    borderWidth: 1,
+    borderColor: COLORS.lightBurgundy,
+    ...Platform.select({
+      ios: {
+        shadowColor: COLORS.darkBurgundy,
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.42,
+        shadowRadius: 16,
+      },
+      android: {
+        elevation: 12,
+      },
+    }),
   },
   scrollContent: {
     flexGrow: 1,
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 32,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+  },
+  topSpacer: {
+    flexGrow: 5,
+    flexShrink: 0,
+    flexBasis: 0,
   },
   headerContainer: {
-    marginBottom: 28,
+    width: '100%',
+    alignItems: 'center',
   },
   title: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: COLORS.darkText,
-    marginBottom: 8,
+    width: '100%',
+    color: COLORS.white,
+    fontSize: 40,
+    fontWeight: '800',
+    letterSpacing: -1.2,
+    lineHeight: 50,
+    textAlign: 'center',
+    ...Platform.select({
+      android: {
+        fontFamily: 'sans-serif-rounded',
+      },
+    }),
   },
   subtitle: {
+    width: '100%',
+    maxWidth: 360,
+    marginTop: 8,
+    color: COLORS.white,
     fontSize: 14,
-    color: COLORS.mutedText,
     lineHeight: 20,
+    textAlign: 'center',
+  },
+  headerSpacer: {
+    flexGrow: 2,
+    flexShrink: 0,
+    flexBasis: 0,
   },
   formContainer: {
-    gap: 16,
+    width: '78%',
+    maxWidth: 528,
+    gap: 10,
   },
   errorContainer: {
-    backgroundColor: '#FDEDEC',
-    borderWidth: 1,
-    borderColor: '#FFD3CF',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    backgroundColor: COLORS.errorBackground,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   errorText: {
-    color: '#A33A32',
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  inputGroup: {
-    gap: 6,
-  },
-  inputLabel: {
+    color: COLORS.errorText,
     fontSize: 13,
     fontWeight: '600',
-    color: COLORS.darkText,
+    lineHeight: 18,
   },
   input: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 14,
     height: 48,
-    fontSize: 14,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderRadius: 24,
+    paddingHorizontal: 14,
+  },
+  iconSlot: {
+    width: 34,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  userHead: {
+    width: 12,
+    height: 12,
+    borderWidth: 2,
+    borderColor: COLORS.mutedText,
+    borderRadius: 6,
+    marginBottom: 2,
+  },
+  userShoulders: {
+    width: 22,
+    height: 11,
+    borderWidth: 2,
+    borderBottomWidth: 0,
+    borderColor: COLORS.mutedText,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+  },
+  usernameIcon: {
+    color: COLORS.mutedText,
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  emailIcon: {
+    width: 22,
+    height: 16,
+    borderWidth: 2,
+    borderColor: COLORS.mutedText,
+    borderRadius: 3,
+    position: 'relative',
+  },
+  emailFlapLeft: {
+    position: 'absolute',
+    width: 13,
+    height: 2,
+    left: 0,
+    top: 3,
+    backgroundColor: COLORS.mutedText,
+    transform: [{ rotate: '32deg' }],
+  },
+  emailFlapRight: {
+    position: 'absolute',
+    width: 13,
+    height: 2,
+    right: 0,
+    top: 3,
+    backgroundColor: COLORS.mutedText,
+    transform: [{ rotate: '-32deg' }],
+  },
+  lockShackle: {
+    width: 16,
+    height: 12,
+    borderWidth: 2,
+    borderBottomWidth: 0,
+    borderColor: COLORS.mutedText,
+    borderTopLeftRadius: 9,
+    borderTopRightRadius: 9,
+    marginBottom: -2,
+  },
+  lockBody: {
+    width: 21,
+    height: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: COLORS.mutedText,
+    borderRadius: 4,
+  },
+  lockDots: {
+    flexDirection: 'row',
+    gap: 3,
+  },
+  lockDot: {
+    width: 3,
+    height: 3,
+    backgroundColor: COLORS.mutedText,
+    borderRadius: 2,
+  },
+  inputText: {
+    flex: 1,
+    height: '100%',
+    paddingVertical: 0,
     color: COLORS.darkText,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.04,
-        shadowRadius: 2,
-      },
-      android: {
-        elevation: 1,
-      },
-    }),
+    fontSize: 15,
+  },
+  actionSpacer: {
+    flexGrow: 1.5,
+    flexShrink: 0,
+    flexBasis: 0,
+  },
+  actions: {
+    width: '78%',
+    maxWidth: 528,
   },
   registerButton: {
-    backgroundColor: COLORS.primaryGreen,
-    borderRadius: 10,
-    height: 48,
+    height: 49,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 8,
-    ...Platform.select({
-      ios: {
-        shadowColor: COLORS.primaryGreen,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.25,
-        shadowRadius: 3,
-      },
-      android: {
-        elevation: 2,
-      },
-    }),
+    backgroundColor: COLORS.white,
+    borderRadius: 24.5,
+  },
+  disabledButton: {
+    opacity: 0.7,
   },
   registerButtonText: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontWeight: '700',
+    color: COLORS.mutedText,
+    fontSize: 19,
+    fontWeight: '800',
   },
   footerContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 12,
+    flexWrap: 'wrap',
+    marginTop: 20,
   },
   footerText: {
-    fontSize: 13.5,
-    color: COLORS.mutedText,
+    fontSize: 14,
+    color: COLORS.softBurgundy,
   },
   loginLink: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: COLORS.primaryGreen,
+    fontSize: 14,
+    color: COLORS.white,
+  },
+  bottomSpacer: {
+    flexGrow: 2.5,
+    flexShrink: 0,
+    flexBasis: 0,
   },
 });
+
+function RegisterFieldIcon({
+  name,
+}: {
+  name: 'name' | 'username' | 'email' | 'password';
+}) {
+  return (
+    <View style={styles.iconSlot} accessibilityElementsHidden>
+      {name === 'name' ? (
+        <>
+          <View style={styles.userHead} />
+          <View style={styles.userShoulders} />
+        </>
+      ) : null}
+      {name === 'username' ? (
+        <Text style={styles.usernameIcon}>@</Text>
+      ) : null}
+      {name === 'email' ? (
+        <View style={styles.emailIcon}>
+          <View style={styles.emailFlapLeft} />
+          <View style={styles.emailFlapRight} />
+        </View>
+      ) : null}
+      {name === 'password' ? (
+        <>
+          <View style={styles.lockShackle} />
+          <View style={styles.lockBody}>
+            <View style={styles.lockDots}>
+              <View style={styles.lockDot} />
+              <View style={styles.lockDot} />
+              <View style={styles.lockDot} />
+            </View>
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+}

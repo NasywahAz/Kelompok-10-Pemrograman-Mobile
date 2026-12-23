@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
   },
   bubbleOwn: {
     borderBottomRightRadius: 5,
-    backgroundColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.primaryBurgundy,
   },
   bubblePartner: {
     borderBottomLeftRadius: 5,

@@ -18,6 +18,13 @@ export default function RootLayout() {
             <Stack.Screen name="login" />
             <Stack.Screen name="register" />
             <Stack.Screen name="profil" />
+            <Stack.Screen name="edit-profil" />
+            <Stack.Screen name="barang-saya" />
+            <Stack.Screen name="tentang" />
+            <Stack.Screen name="keamanan" />
+            <Stack.Screen name="ubah-password" />
+            <Stack.Screen name="lupa-password" />
+            <Stack.Screen name="reset-password" />
             <Stack.Screen name="jual" />
             <Stack.Screen name="produk/[id]" />
             <Stack.Screen name="chat/index" />

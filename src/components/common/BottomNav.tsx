@@ -1,11 +1,15 @@
+import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import {
+  Animated,
+  LayoutChangeEvent,
   Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import type { ComponentType } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../constants/colors';
 
@@ -15,62 +19,42 @@ export interface NavIconProps {
   active?: boolean;
 }
 
-// Icon Navigasi Home
+const NAV_ITEMS: {
+  tab: BottomNavTab;
+  Icon: ComponentType<NavIconProps>;
+}[] = [
+  { tab: 'Home', Icon: HomeNavIcon },
+  { tab: 'Jual', Icon: SellNavIcon },
+  { tab: 'Chat', Icon: ChatNavIcon },
+  { tab: 'Profil', Icon: ProfileNavIcon },
+];
+
+let previousActiveIndex = 0;
+
 export function HomeNavIcon({ active }: NavIconProps) {
-  const color = active ? COLORS.primaryGreen : COLORS.mutedText;
   return (
-    <View style={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}>
-      <View
-        style={{
-          width: 0,
-          height: 0,
-          borderLeftWidth: 9,
-          borderRightWidth: 9,
-          borderBottomWidth: 8,
-          borderLeftColor: 'transparent',
-          borderRightColor: 'transparent',
-          borderBottomColor: color,
-        }}
-      />
-      <View
-        style={{
-          width: 14,
-          height: 9,
-          backgroundColor: color,
-          borderBottomLeftRadius: 2,
-          borderBottomRightRadius: 2,
-          marginTop: -1,
-          alignItems: 'center',
-          justifyContent: 'flex-end',
-        }}
-      >
-        <View
-          style={{
-            width: 4,
-            height: 4.5,
-            backgroundColor: COLORS.white,
-            borderTopLeftRadius: 1,
-            borderTopRightRadius: 1,
-          }}
-        />
-      </View>
+    <Text style={[styles.heartIcon, { color: active ? COLORS.primaryBurgundy : COLORS.mutedText }]}>
+      ♡
+    </Text>
+  );
+}
+
+export function SellNavIcon({ active }: NavIconProps) {
+  const color = active ? COLORS.primaryBurgundy : COLORS.mutedText;
+  return (
+    <View style={styles.cartIcon}>
+      <View style={[styles.cartHandle, { backgroundColor: color }]} />
+      <View style={[styles.cartStem, { backgroundColor: color }]} />
+      <View style={[styles.cartRail, { backgroundColor: color }]} />
+      <View style={[styles.cartBasket, { borderColor: color }]} />
+      <View style={[styles.cartWheel, styles.cartWheelLeft, { backgroundColor: color }]} />
+      <View style={[styles.cartWheel, styles.cartWheelRight, { backgroundColor: color }]} />
     </View>
   );
 }
 
-// Icon Navigasi Jual
-export function SellNavIcon() {
-  return (
-    <View style={styles.sellIconContainer}>
-      <View style={styles.sellIconHorizontal} />
-      <View style={styles.sellIconVertical} />
-    </View>
-  );
-}
-
-// Icon Navigasi Chat
 export function ChatNavIcon({ active }: NavIconProps) {
-  const color = active ? COLORS.primaryGreen : COLORS.mutedText;
+  const color = active ? COLORS.primaryBurgundy : COLORS.mutedText;
   return (
     <View style={{ width: 22, height: 20, alignItems: 'center', justifyContent: 'center' }}>
       <View
@@ -101,9 +85,8 @@ export function ChatNavIcon({ active }: NavIconProps) {
   );
 }
 
-// Icon Navigasi Profil
 export function ProfileNavIcon({ active }: NavIconProps) {
-  const color = active ? COLORS.primaryGreen : COLORS.mutedText;
+  const color = active ? COLORS.primaryBurgundy : COLORS.mutedText;
   return (
     <View style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}>
       <View
@@ -138,6 +121,39 @@ export interface BottomNavProps {
 
 export function BottomNav({ activeTab, onTabPress }: BottomNavProps) {
   const insets = useSafeAreaInsets();
+  const [navigationWidth, setNavigationWidth] = useState(0);
+  const hasMeasuredNavigationRef = useRef(false);
+  const [highlightOffset] = useState(() => new Animated.Value(0));
+  const activeIndex = NAV_ITEMS.findIndex((item) => item.tab === activeTab);
+  const tabWidth = navigationWidth / NAV_ITEMS.length;
+
+  const handleNavigationLayout = (event: LayoutChangeEvent) => {
+    const width = event.nativeEvent.layout.width;
+    if (width <= 0) return;
+
+    setNavigationWidth(width);
+    if (!hasMeasuredNavigationRef.current) {
+      highlightOffset.setValue((previousActiveIndex * width) / NAV_ITEMS.length);
+      hasMeasuredNavigationRef.current = true;
+    }
+  };
+
+  useEffect(() => {
+    if (tabWidth <= 0) return;
+
+    const animation = Animated.spring(highlightOffset, {
+      toValue: activeIndex * tabWidth,
+      stiffness: 420,
+      damping: 36,
+      mass: 0.8,
+      useNativeDriver: true,
+    });
+    animation.start();
+    previousActiveIndex = activeIndex;
+
+    return () => animation.stop();
+  }, [activeIndex, highlightOffset, tabWidth]);
+
   const handlePress = (tab: BottomNavTab) => {
     if (onTabPress) {
       onTabPress(tab);
@@ -172,143 +188,165 @@ export function BottomNav({ activeTab, onTabPress }: BottomNavProps) {
 
   return (
     <View
-      accessibilityRole="tablist"
-      style={[
-        styles.bottomNav,
-        {
-          paddingBottom: Math.max(
-            Platform.OS === 'ios' ? 18 : 8,
-            insets.bottom,
-          ),
-        },
-      ]}
+      style={[styles.navDock, { marginBottom: Math.max(8, insets.bottom) }]}
     >
-      <TouchableOpacity
-        accessibilityRole="tab"
-        accessibilityLabel="Home"
-        accessibilityState={{ selected: activeTab === 'Home' }}
-        style={styles.navItem}
-        activeOpacity={0.7}
-        onPress={() => handlePress('Home')}
+      <View
+        accessibilityRole="tablist"
+        onLayout={handleNavigationLayout}
+        style={styles.navigation}
       >
-        <HomeNavIcon active={activeTab === 'Home'} />
-        <Text style={[styles.navLabel, activeTab === 'Home' && styles.navLabelActive]}>
-          Home
-        </Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        accessibilityRole="tab"
-        accessibilityLabel="Jual"
-        accessibilityState={{ selected: activeTab === 'Jual' }}
-        style={styles.navItem}
-        activeOpacity={0.8}
-        onPress={() => handlePress('Jual')}
-      >
-        <SellNavIcon />
-        <Text style={[styles.navLabel, activeTab === 'Jual' && styles.navLabelActive]}>
-          Jual
-        </Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        accessibilityRole="tab"
-        accessibilityLabel="Chat"
-        accessibilityState={{ selected: activeTab === 'Chat' }}
-        style={styles.navItem}
-        activeOpacity={0.7}
-        onPress={() => handlePress('Chat')}
-      >
-        <ChatNavIcon active={activeTab === 'Chat'} />
-        <Text style={[styles.navLabel, activeTab === 'Chat' && styles.navLabelActive]}>
-          Chat
-        </Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        accessibilityRole="tab"
-        accessibilityLabel="Profil"
-        accessibilityState={{ selected: activeTab === 'Profil' }}
-        style={styles.navItem}
-        activeOpacity={0.7}
-        onPress={() => handlePress('Profil')}
-      >
-        <ProfileNavIcon active={activeTab === 'Profil'} />
-        <Text style={[styles.navLabel, activeTab === 'Profil' && styles.navLabelActive]}>
-          Profil
-        </Text>
-      </TouchableOpacity>
+        {tabWidth > 0 && (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.activeIndicator,
+              {
+                width: Math.max(0, tabWidth - 10),
+                transform: [{ translateX: highlightOffset }],
+              },
+            ]}
+          />
+        )}
+        {NAV_ITEMS.map(({ tab, Icon }) => {
+          const isActive = activeTab === tab;
+          return (
+            <TouchableOpacity
+              key={tab}
+              accessibilityRole="tab"
+              accessibilityLabel={tab}
+              accessibilityState={{ selected: isActive }}
+              style={styles.navItem}
+              activeOpacity={0.75}
+              onPress={() => handlePress(tab)}
+            >
+              <Icon active={isActive} />
+              <Text style={[styles.navLabel, isActive && styles.navLabelActive]}>
+                {tab}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bottomNav: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.white,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    paddingTop: 6,
+  navDock: {
+    marginHorizontal: 8,
+    padding: 7,
+    borderRadius: 32,
+    backgroundColor: COLORS.primaryBurgundy,
     ...Platform.select({
       ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: -2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 3,
+        shadowColor: COLORS.overlayShadow,
+        shadowOffset: { width: 0, height: 5 },
+        shadowOpacity: 0.2,
+        shadowRadius: 12,
       },
       android: {
-        elevation: 8,
+        elevation: 9,
       },
+      web: {
+        boxShadow: `0 5px 18px ${COLORS.overlayShadow}`,
+      } as never,
     }),
+  },
+  navigation: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.white,
+    minHeight: 64,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  activeIndicator: {
+    position: 'absolute',
+    top: 5,
+    bottom: 5,
+    left: 5,
+    borderRadius: 24,
+    backgroundColor: COLORS.softBurgundy,
   },
   navItem: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 64,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+    paddingVertical: 5,
+    zIndex: 1,
+  },
+  heartIcon: {
+    width: 24,
+    height: 26,
+    fontSize: 27,
+    lineHeight: 28,
+    textAlign: 'center',
+    fontWeight: '400',
+  },
+  cartIcon: {
+    width: 24,
+    height: 24,
+  },
+  cartHandle: {
+    position: 'absolute',
+    top: 3,
+    left: 1,
+    width: 7,
+    height: 2,
+    borderRadius: 1,
+    transform: [{ rotate: '48deg' }],
+  },
+  cartStem: {
+    position: 'absolute',
+    top: 4,
+    left: 6,
+    width: 2,
+    height: 6,
+    borderRadius: 1,
+  },
+  cartRail: {
+    position: 'absolute',
+    top: 8,
+    left: 7,
+    width: 14,
+    height: 2,
+    borderRadius: 1,
+  },
+  cartBasket: {
+    position: 'absolute',
+    top: 9,
+    left: 8,
+    width: 12,
+    height: 8,
+    borderLeftWidth: 1.8,
+    borderRightWidth: 1.8,
+    borderBottomWidth: 1.8,
+    borderBottomLeftRadius: 2,
+    borderBottomRightRadius: 2,
+  },
+  cartWheel: {
+    position: 'absolute',
+    top: 19,
+    width: 3,
+    height: 3,
+    borderRadius: 2,
+  },
+  cartWheelLeft: {
+    left: 10,
+  },
+  cartWheelRight: {
+    left: 18,
   },
   navLabel: {
-    fontSize: 10.5,
+    fontSize: 11,
+    lineHeight: 14,
     color: COLORS.mutedText,
-    marginTop: 3,
+    marginTop: 1,
     fontWeight: '500',
   },
   navLabelActive: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontWeight: '700',
-  },
-  sellIconContainer: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: COLORS.primaryGreen,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...Platform.select({
-      ios: {
-        shadowColor: COLORS.primaryGreen,
-        shadowOffset: { width: 0, height: 1.5 },
-        shadowOpacity: 0.3,
-        shadowRadius: 2,
-      },
-      android: {
-        elevation: 2,
-      },
-    }),
-  },
-  sellIconHorizontal: {
-    width: 10,
-    height: 2,
-    backgroundColor: COLORS.white,
-    borderRadius: 1,
-  },
-  sellIconVertical: {
-    position: 'absolute',
-    width: 2,
-    height: 10,
-    backgroundColor: COLORS.white,
-    borderRadius: 1,
   },
 });
 

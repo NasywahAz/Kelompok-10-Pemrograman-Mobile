@@ -11,7 +11,9 @@ import { ProfileNavIcon } from '../../../components/common/BottomNav';
 export type SettingIconType =
   | 'profile'
   | 'address'
+  | 'products'
   | 'security'
+  | 'password'
   | 'notification'
   | 'help'
   | 'about';
@@ -36,7 +38,7 @@ export function ChevronRightIcon({ color = COLORS.mutedText }: { color?: string 
 
 // Icon dekoratif untuk setiap menu pengaturan
 export function SettingIcon({ type }: { type: SettingIconType }) {
-  const iconColor = COLORS.primaryGreen;
+  const iconColor = COLORS.primaryBurgundy;
 
   switch (type) {
     case 'profile':
@@ -64,6 +66,13 @@ export function SettingIcon({ type }: { type: SettingIconType }) {
           />
         </View>
       );
+    case 'products':
+      return (
+        <View style={styles.settingIconBadge}>
+          <View style={styles.productBagHandle} />
+          <View style={styles.productBagBody} />
+        </View>
+      );
     case 'security':
       return (
         <View style={styles.settingIconBadge}>
@@ -86,6 +95,13 @@ export function SettingIcon({ type }: { type: SettingIconType }) {
               backgroundColor: iconColor,
             }}
           />
+        </View>
+      );
+    case 'password':
+      return (
+        <View style={styles.settingIconBadge}>
+          <View style={styles.passwordLockHandle} />
+          <View style={styles.passwordLockBody} />
         </View>
       );
     case 'notification':
@@ -183,10 +199,47 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.softBurgundy,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
+  },
+  productBagHandle: {
+    position: 'absolute',
+    top: 9,
+    width: 10,
+    height: 7,
+    borderWidth: 1.6,
+    borderBottomWidth: 0,
+    borderTopLeftRadius: 5,
+    borderTopRightRadius: 5,
+    borderColor: COLORS.primaryBurgundy,
+  },
+  productBagBody: {
+    width: 16,
+    height: 13,
+    marginTop: 7,
+    borderWidth: 1.6,
+    borderRadius: 3,
+    borderColor: COLORS.primaryBurgundy,
+  },
+  passwordLockHandle: {
+    position: 'absolute',
+    top: 8,
+    width: 12,
+    height: 10,
+    borderWidth: 1.6,
+    borderBottomWidth: 0,
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
+    borderColor: COLORS.primaryBurgundy,
+  },
+  passwordLockBody: {
+    width: 17,
+    height: 13,
+    marginTop: 8,
+    borderRadius: 3,
+    backgroundColor: COLORS.primaryBurgundy,
   },
   menuTextGroup: {
     flex: 1,

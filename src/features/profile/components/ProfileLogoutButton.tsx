@@ -25,7 +25,7 @@ export function ProfileLogoutButton({
     <View style={styles.logoutContainer}>
       <TouchableOpacity
         accessibilityRole="button"
-        accessibilityLabel={loading ? 'Sedang keluar dari akun' : 'Log out'}
+        accessibilityLabel={loading ? 'Sedang keluar dari akun' : 'Keluar'}
         accessibilityState={{ disabled: loading, busy: loading }}
         style={[styles.logoutButton, loading && styles.logoutButtonDisabled]}
         activeOpacity={0.8}
@@ -35,7 +35,7 @@ export function ProfileLogoutButton({
         {loading ? (
           <ActivityIndicator size="small" color={COLORS.accentRed} />
         ) : (
-          <Text style={styles.logoutButtonText}>Log Out</Text>
+          <Text style={styles.logoutButtonText}>Keluar</Text>
         )}
       </TouchableOpacity>
       <Text style={styles.logoutNote}>
@@ -53,7 +53,7 @@ const styles = StyleSheet.create({
   },
   logoutButton: {
     width: '100%',
-    backgroundColor: '#FDEDEC',
+    backgroundColor: COLORS.errorBackground,
     borderWidth: 1,
     borderColor: COLORS.accentRed,
     borderRadius: 12,

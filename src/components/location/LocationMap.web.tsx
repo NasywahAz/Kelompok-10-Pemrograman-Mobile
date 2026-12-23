@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
     height: 230,
     overflow: "hidden",
     borderRadius: 10,
-    backgroundColor: "#F1F5F2",
+    backgroundColor: COLORS.background,
   },
   caption: {
     color: COLORS.mutedText,
@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   openMapText: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 12,
     fontWeight: "600",
   },

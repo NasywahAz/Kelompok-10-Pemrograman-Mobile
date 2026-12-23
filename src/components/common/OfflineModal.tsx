@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(38, 50, 56, 0.42)',
+    backgroundColor: COLORS.softOverlay,
     paddingHorizontal: 22,
   },
   modalCard: {
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     ...Platform.select({
       ios: {
-        shadowColor: '#000',
+        shadowColor: COLORS.cardShadow,
         shadowOpacity: 0.16,
         shadowRadius: 22,
         shadowOffset: { width: 0, height: 10 },
@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
         elevation: 12,
       },
       web: {
-        boxShadow: '0 12px 32px rgba(38, 50, 56, 0.16)',
+        boxShadow: `0 12px 32px ${COLORS.overlayShadow}`,
       } as never,
     }),
   },
@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
     borderRadius: 39,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.softBurgundy,
     marginBottom: 18,
   },
   wifiIcon: {
@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
     borderRightWidth: 4,
     borderTopLeftRadius: 40,
     borderTopRightRadius: 40,
-    borderColor: COLORS.primaryGreen,
+    borderColor: COLORS.primaryBurgundy,
   },
   wifiArcMiddle: {
     position: 'absolute',
@@ -198,13 +198,13 @@ const styles = StyleSheet.create({
     borderRightWidth: 4,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    borderColor: COLORS.primaryGreen,
+    borderColor: COLORS.primaryBurgundy,
   },
   wifiDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.primaryBurgundy,
     marginBottom: 7,
   },
   disconnectLine: {
@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
     width: '100%',
     minHeight: 42,
     borderRadius: 12,
-    backgroundColor: '#F4F7F5',
+    backgroundColor: COLORS.background,
     borderWidth: 1,
     borderColor: COLORS.border,
     flexDirection: 'row',
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
     width: '100%',
     minHeight: 48,
     borderRadius: 12,
-    backgroundColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.primaryBurgundy,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -276,7 +276,7 @@ export default function ProductDetailRoute() {
   ) {
     return (
       <SafeAreaView style={styles.stateScreen}>
-        <ActivityIndicator size="large" color={COLORS.primaryGreen} />
+        <ActivityIndicator size="large" color={COLORS.primaryBurgundy} />
         <Text style={styles.stateMessage}>Memuat detail produk...</Text>
       </SafeAreaView>
     );
@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 22,
     borderRadius: 10,
-    backgroundColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.primaryBurgundy,
   },
   retryButtonText: {
     color: COLORS.white,

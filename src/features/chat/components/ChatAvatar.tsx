@@ -46,15 +46,15 @@ export function ChatAvatar({ profile, size = 52 }: ChatAvatarProps) {
 
 const styles = StyleSheet.create({
   avatar: {
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.softBurgundy,
   },
   fallback: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.softBurgundy,
   },
   initials: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontWeight: "800",
   },
 });

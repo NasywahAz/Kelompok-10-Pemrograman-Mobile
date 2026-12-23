@@ -1,4 +1,4 @@
-import { Redirect, router } from "expo-router";
+import { Redirect, router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -39,6 +39,7 @@ export default function HomeScreen() {
     isHydrated,
     foregroundTick,
   } = useAuth();
+  const userId = user?.id;
 
   // Home menjadi satu-satunya titik registrasi push setelah sesi Supabase aktif.
   const { error: pushNotificationError } = usePushNotifications();
@@ -173,17 +174,34 @@ export default function HomeScreen() {
       return;
     }
 
-    if (isAuthenticated && user?.id) {
-      if (!hasInitialLoadedRef.current || lastLoadedUserIdRef.current !== user.id) {
+    if (isAuthenticated && userId) {
+      if (!hasInitialLoadedRef.current || lastLoadedUserIdRef.current !== userId) {
         hasInitialLoadedRef.current = true;
-        lastLoadedUserIdRef.current = user.id;
+        lastLoadedUserIdRef.current = userId;
         loadPrelovedProducts();
       }
     } else {
       hasInitialLoadedRef.current = false;
       lastLoadedUserIdRef.current = null;
     }
-  }, [isHydrated, isAuthenticated, user?.id, loadPrelovedProducts]);
+  }, [isHydrated, isAuthenticated, userId, loadPrelovedProducts]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (
+        !isHydrated ||
+        !isAuthenticated ||
+        !userId ||
+        isOffline ||
+        !hasInitialLoadedRef.current ||
+        lastLoadedUserIdRef.current !== userId
+      ) {
+        return;
+      }
+
+      void loadPrelovedProducts({ silentLoading: true });
+    }, [isAuthenticated, isHydrated, isOffline, loadPrelovedProducts, userId]),
+  );
 
   // Week 12 (App Lifecycle): Segarkan produk saat aplikasi kembali ke foreground
   useEffect(() => {
@@ -284,6 +302,13 @@ export default function HomeScreen() {
     });
   }, []);
 
+  const handleViewAll = useCallback(() => {
+    setSelectedCategory(null);
+    setSearchQuery("");
+    feedScrollOffsetRef.current = 0;
+    feedListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
+
   const renderProduct = useCallback(
     ({ item }: ListRenderItemInfo<Product>) => (
       <ProductCard
@@ -304,25 +329,23 @@ export default function HomeScreen() {
         />
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>Rekomendasi Untukmu</Text>
-          {selectedCategory ? (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Hapus filter kategori"
-              style={styles.resetCategoryButton}
-              onPress={() => setSelectedCategory(null)}
-            >
-              <Text style={styles.resetCategoryText}>Semua</Text>
-            </TouchableOpacity>
-          ) : null}
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Lihat semua produk"
+            style={styles.viewAllButton}
+            onPress={handleViewAll}
+          >
+            <Text style={styles.viewAllText}>Lihat Semua</Text>
+          </TouchableOpacity>
         </View>
       </View>
     ),
-    [selectedCategory],
+    [handleViewAll, selectedCategory],
   );
 
   const listEmpty = isLoading ? (
     <View style={styles.stateContainer}>
-      <ActivityIndicator size="small" color={COLORS.primaryGreen} />
+      <ActivityIndicator size="small" color={COLORS.primaryBurgundy} />
       <Text style={styles.loadingText}>Memuat produk...</Text>
     </View>
   ) : errorMessage ? (
@@ -347,7 +370,7 @@ export default function HomeScreen() {
   if (!isHydrated) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={COLORS.primaryGreen} />
+        <ActivityIndicator size="large" color={COLORS.primaryBurgundy} />
       </SafeAreaView>
     );
   }
@@ -360,6 +383,8 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.safeArea} edges={["top"]}>
       {/* 1.1 TOP BAR / SEARCH */}
       <HomeTopBar
+        userId={user?.id ?? null}
+        userName={user?.name ?? "Pengguna"}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
       />
@@ -401,8 +426,8 @@ export default function HomeScreen() {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={handleRefresh}
-            colors={[COLORS.primaryGreen]}
-            tintColor={COLORS.primaryGreen}
+            colors={[COLORS.primaryBurgundy]}
+            tintColor={COLORS.primaryBurgundy}
           />
         }
       />
@@ -432,7 +457,7 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: MAX_FEED_WIDTH,
     alignSelf: "center",
-    backgroundColor: COLORS.background,
+    backgroundColor: COLORS.white,
   },
   feedContent: {
     flexGrow: 1,
@@ -443,6 +468,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: PADDING,
+    minHeight: 36,
+    marginTop: 8,
     marginBottom: 10,
   },
   sectionTitle: {
@@ -450,19 +477,15 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: COLORS.darkText,
   },
-  resetCategoryButton: {
-    minHeight: 44,
-    minWidth: 48,
-    alignItems: "center",
+  viewAllButton: {
+    minHeight: 36,
     justifyContent: "center",
-    paddingHorizontal: 10,
-    backgroundColor: COLORS.lightGreen,
-    borderRadius: 6,
+    paddingLeft: 12,
   },
-  resetCategoryText: {
-    fontSize: 11.5,
+  viewAllText: {
+    fontSize: 12,
     fontWeight: "600",
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
   },
 
   productGrid: {
@@ -505,12 +528,14 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     borderRadius: 8,
   },
   retryButtonText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
   },
 });

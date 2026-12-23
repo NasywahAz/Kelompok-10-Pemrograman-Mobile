@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -29,36 +28,37 @@ export function CategorySection({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.categoryScroll}
       >
-        {CATEGORIES.map((cat) => {
-          const isSelected = selectedCategory === cat.name;
+        {[
+          { id: 'all', name: 'Semua' },
+          ...CATEGORIES.map(({ id, name }) => ({ id, name })),
+        ].map((cat) => {
+          const isAll = cat.id === 'all';
+          const categoryName = isAll ? null : cat.name;
+          const isSelected = isAll
+            ? selectedCategory === null
+            : selectedCategory === cat.name;
           return (
             <TouchableOpacity
               key={cat.id}
-              style={styles.categoryItem}
+              style={[
+                styles.categoryChip,
+                isSelected && styles.categoryChipSelected,
+              ]}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel={`Kategori ${cat.name}`}
+              accessibilityLabel={isAll ? 'Semua kategori' : `Kategori ${cat.name}`}
               accessibilityState={{ selected: isSelected }}
               accessibilityHint={
-                isSelected ? 'Hapus filter kategori' : 'Filter produk berdasarkan kategori'
+                isSelected && !isAll
+                  ? 'Hapus filter kategori'
+                  : 'Filter produk berdasarkan kategori'
               }
               onPress={() => {
-                onSelectCategory(isSelected ? null : cat.name);
+                onSelectCategory(isSelected ? null : categoryName);
               }}
             >
-              <View
-                style={[
-                  styles.categoryIconBox,
-                  isSelected && styles.categoryIconBoxActive,
-                ]}
-              >
-                <Text style={styles.categoryEmoji}>{cat.icon}</Text>
-              </View>
               <Text
-                style={[
-                  styles.categoryName,
-                  isSelected && styles.categoryNameActive,
-                ]}
+                style={[styles.categoryName, isSelected && styles.categoryNameActive]}
                 numberOfLines={1}
               >
                 {cat.name}
@@ -73,63 +73,42 @@ export function CategorySection({
 
 const styles = StyleSheet.create({
   sectionContainer: {
-    marginTop: 10,
+    marginTop: 12,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: COLORS.darkText,
     paddingHorizontal: PADDING,
-    marginBottom: 8,
+    marginBottom: 7,
   },
   categoryScroll: {
     paddingHorizontal: PADDING,
-    gap: 10,
+    gap: 8,
+    paddingBottom: 4,
   },
-  categoryItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 60,
-    minHeight: 68,
-  },
-  categoryIconBox: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    backgroundColor: COLORS.white,
-    justifyContent: 'center',
-    alignItems: 'center',
+  categoryChip: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: COLORS.border,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05,
-        shadowRadius: 2,
-      },
-      android: {
-        elevation: 1,
-      },
-    }),
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  categoryIconBoxActive: {
-    backgroundColor: COLORS.lightGreen,
-    borderColor: COLORS.primaryGreen,
-    borderWidth: 1.5,
-  },
-  categoryEmoji: {
-    fontSize: 20,
+  categoryChipSelected: {
+    backgroundColor: COLORS.primaryBurgundy,
+    borderColor: COLORS.primaryBurgundy,
   },
   categoryName: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '500',
-    color: COLORS.darkText,
-    marginTop: 6,
+    color: COLORS.mutedText,
     textAlign: 'center',
   },
   categoryNameActive: {
-    color: COLORS.primaryGreen,
+    color: COLORS.white,
     fontWeight: '700',
   },
 });

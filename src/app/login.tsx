@@ -148,45 +148,44 @@ export default function LoginScreen() {
     router.push('/register');
   };
 
+  const handleForgotPasswordPress = () => {
+    router.push('/lupa-password');
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
         style={styles.keyboardView}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
+          style={styles.panel}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
-          {/* Header Login */}
-          <View style={styles.headerContainer}>
-            <Text style={styles.title}>Masuk ke Preloved</Text>
-            <Text style={styles.subtitle}>
-              Masuk untuk melanjutkan ke akunmu
-            </Text>
-          </View>
+          <View style={styles.topSpacer} />
+          <Text style={styles.title}>Preloved Go</Text>
+          <View style={styles.brandSpacer} />
 
-          {/* Form Input */}
           <View style={styles.formContainer}>
-            {/* Tampilan Pesan Error Inline jika tidak valid */}
             {errorMessage ? (
               <View style={styles.errorContainer}>
                 <Text style={styles.errorText}>{errorMessage}</Text>
               </View>
             ) : null}
 
-            {/* Input Email */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Email</Text>
+            <View style={styles.input}>
+              <View style={styles.iconSlot} accessibilityElementsHidden>
+                <View style={styles.userHead} />
+                <View style={styles.userShoulders} />
+              </View>
               <TextInput
                 accessibilityLabel="Email"
                 accessibilityHint="Masukkan alamat email akun Anda"
-                style={[
-                  styles.input,
-                  errorMessage && !email.trim() ? styles.inputError : null,
-                ]}
-                placeholder="Email"
+                style={styles.inputText}
+                placeholder="Masukkan Email"
                 placeholderTextColor={COLORS.mutedText}
                 value={email}
                 onChangeText={(text: string) => {
@@ -200,19 +199,22 @@ export default function LoginScreen() {
               />
             </View>
 
-            {/* Input Password */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Password</Text>
+            <View style={styles.input}>
+              <View style={styles.iconSlot} accessibilityElementsHidden>
+                <View style={styles.lockShackle} />
+                <View style={styles.lockBody}>
+                  <View style={styles.lockDots}>
+                    <View style={styles.lockDot} />
+                    <View style={styles.lockDot} />
+                    <View style={styles.lockDot} />
+                  </View>
+                </View>
+              </View>
               <TextInput
                 accessibilityLabel="Password"
                 accessibilityHint="Masukkan password akun Anda"
-                style={[
-                  styles.input,
-                  errorMessage && (!password || password.length < 6)
-                    ? styles.inputError
-                    : null,
-                ]}
-                placeholder="Password"
+                style={styles.inputText}
+                placeholder="Masukkan password"
                 placeholderTextColor={COLORS.mutedText}
                 value={password}
                 onChangeText={(text: string) => {
@@ -225,37 +227,48 @@ export default function LoginScreen() {
                 onSubmitEditing={handleLogin}
               />
             </View>
+          </View>
 
-            {/* Tombol Masuk */}
+          <View style={styles.actionSpacer} />
+          <View style={styles.actions}>
+            <TouchableOpacity
+              accessibilityRole="link"
+              accessibilityLabel="Lupa Password"
+              style={styles.forgotPasswordLink}
+              activeOpacity={0.7}
+              onPress={handleForgotPasswordPress}
+            >
+              <Text style={styles.forgotPasswordText}>Lupa Password?</Text>
+            </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityState={{ disabled: isLoading }}
               accessibilityLabel="Masuk"
-              style={[styles.loginButton, isLoading && { opacity: 0.7 }]}
+              style={[styles.loginButton, isLoading && styles.disabledButton]}
               activeOpacity={0.8}
               onPress={handleLogin}
               disabled={isLoading}
             >
               {isLoading ? (
-                <ActivityIndicator color={COLORS.white} />
+                <ActivityIndicator color={COLORS.mutedText} />
               ) : (
-                <Text style={styles.loginButtonText}>Masuk</Text>
+                <Text style={styles.loginButtonText}>MASUK</Text>
               )}
             </TouchableOpacity>
 
-            {/* Teks Belum punya akun? Daftar */}
             <View style={styles.footerContainer}>
               <Text style={styles.footerText}>Belum punya akun? </Text>
               <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Daftar akun baru"
+                accessibilityRole="link"
+                accessibilityLabel="Registrasi"
                 activeOpacity={0.7}
                 onPress={handleRegisterPress}
               >
-                <Text style={styles.registerLink}>Daftar</Text>
+                <Text style={styles.registerLink}>Registrasi</Text>
               </TouchableOpacity>
             </View>
           </View>
+          <View style={styles.bottomSpacer} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -265,120 +278,200 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: COLORS.white,
   },
   keyboardView: {
     flex: 1,
+    padding: 8,
+  },
+  panel: {
+    flex: 1,
+    backgroundColor: COLORS.primaryBurgundy,
+    borderRadius: 44,
+    borderWidth: 1,
+    borderColor: COLORS.lightBurgundy,
+    ...Platform.select({
+      ios: {
+        shadowColor: COLORS.darkBurgundy,
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.42,
+        shadowRadius: 16,
+      },
+      android: {
+        elevation: 12,
+      },
+    }),
   },
   scrollContent: {
     flexGrow: 1,
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 32,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 20,
   },
-  headerContainer: {
-    marginBottom: 28,
+  topSpacer: {
+    flexGrow: 5,
+    flexShrink: 0,
+    flexBasis: 0,
   },
   title: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: COLORS.darkText,
-    marginBottom: 8,
+    width: '100%',
+    color: COLORS.white,
+    fontSize: 40,
+    fontWeight: '800',
+    letterSpacing: -1.2,
+    lineHeight: 50,
+    textAlign: 'center',
+    ...Platform.select({
+      android: {
+        fontFamily: 'sans-serif-rounded',
+      },
+    }),
   },
-  subtitle: {
-    fontSize: 14,
-    color: COLORS.mutedText,
-    lineHeight: 20,
+  brandSpacer: {
+    flexGrow: 3,
+    flexShrink: 0,
+    flexBasis: 0,
   },
   formContainer: {
-    gap: 16,
+    width: '78%',
+    maxWidth: 528,
+    gap: 10,
   },
   errorContainer: {
-    backgroundColor: '#FDEDEC',
-    borderWidth: 1,
-    borderColor: COLORS.accentRed,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    backgroundColor: COLORS.errorBackground,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   errorText: {
-    color: COLORS.accentRed,
+    color: COLORS.errorText,
     fontSize: 13,
     fontWeight: '600',
     lineHeight: 18,
   },
-  inputGroup: {
-    gap: 6,
-  },
-  inputLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.darkText,
-  },
   input: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 14,
     height: 48,
-    fontSize: 14,
-    color: COLORS.darkText,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.04,
-        shadowRadius: 2,
-      },
-      android: {
-        elevation: 1,
-      },
-    }),
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderRadius: 24,
+    paddingHorizontal: 14,
   },
-  inputError: {
-    borderColor: COLORS.accentRed,
+  iconSlot: {
+    width: 34,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  userHead: {
+    width: 12,
+    height: 12,
+    borderWidth: 2,
+    borderColor: COLORS.mutedText,
+    borderRadius: 6,
+    marginBottom: 2,
+  },
+  userShoulders: {
+    width: 22,
+    height: 11,
+    borderWidth: 2,
+    borderBottomWidth: 0,
+    borderColor: COLORS.mutedText,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+  },
+  lockShackle: {
+    width: 16,
+    height: 12,
+    borderWidth: 2,
+    borderBottomWidth: 0,
+    borderColor: COLORS.mutedText,
+    borderTopLeftRadius: 9,
+    borderTopRightRadius: 9,
+    marginBottom: -2,
+  },
+  lockBody: {
+    width: 21,
+    height: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: COLORS.mutedText,
+    borderRadius: 4,
+  },
+  lockDots: {
+    flexDirection: 'row',
+    gap: 3,
+  },
+  lockDot: {
+    width: 3,
+    height: 3,
+    backgroundColor: COLORS.mutedText,
+    borderRadius: 2,
+  },
+  inputText: {
+    flex: 1,
+    height: '100%',
+    paddingVertical: 0,
+    color: COLORS.darkText,
+    fontSize: 15,
+  },
+  actionSpacer: {
+    flexGrow: 2.75,
+    flexShrink: 0,
+    flexBasis: 0,
+  },
+  actions: {
+    width: '78%',
+    maxWidth: 528,
+  },
+  forgotPasswordLink: {
+    alignSelf: 'flex-end',
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+    marginBottom: 4,
+  },
+  forgotPasswordText: {
+    color: COLORS.white,
+    fontSize: 12,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   loginButton: {
-    backgroundColor: COLORS.primaryGreen,
-    borderRadius: 10,
-    height: 48,
+    height: 49,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 8,
-    ...Platform.select({
-      ios: {
-        shadowColor: COLORS.primaryGreen,
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.25,
-        shadowRadius: 3,
-      },
-      android: {
-        elevation: 2,
-      },
-    }),
+    backgroundColor: COLORS.white,
+    borderRadius: 24.5,
+  },
+  disabledButton: {
+    opacity: 0.7,
   },
   loginButtonText: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontWeight: '700',
+    color: COLORS.mutedText,
+    fontSize: 19,
+    fontWeight: '800',
   },
   footerContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 12,
+    flexWrap: 'wrap',
+    marginTop: 20,
   },
   footerText: {
-    fontSize: 13.5,
-    color: COLORS.mutedText,
+    fontSize: 14,
+    color: COLORS.softBurgundy,
   },
   registerLink: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: COLORS.primaryGreen,
+    fontSize: 14,
+    color: COLORS.white,
+  },
+  bottomSpacer: {
+    flexGrow: 3.25,
+    flexShrink: 0,
+    flexBasis: 0,
   },
 });

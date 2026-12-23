@@ -129,7 +129,7 @@ export default function ConversationRoute() {
   if (!isHydrated) {
     return (
       <SafeAreaView style={styles.stateScreen}>
-        <ActivityIndicator size="large" color={COLORS.primaryGreen} />
+        <ActivityIndicator size="large" color={COLORS.primaryBurgundy} />
       </SafeAreaView>
     );
   }
@@ -154,7 +154,7 @@ export default function ConversationRoute() {
   if (isLoading && !thread) {
     return (
       <SafeAreaView style={styles.stateScreen}>
-        <ActivityIndicator size="large" color={COLORS.primaryGreen} />
+        <ActivityIndicator size="large" color={COLORS.primaryBurgundy} />
         <Text style={styles.stateText}>Memuat percakapan...</Text>
       </SafeAreaView>
     );
@@ -214,7 +214,7 @@ export default function ConversationRoute() {
             <Text style={styles.onlineLabel}>Percakapan PrelovedGo</Text>
           </View>
           {isRefreshing ? (
-            <ActivityIndicator size="small" color={COLORS.primaryGreen} />
+            <ActivityIndicator size="small" color={COLORS.primaryBurgundy} />
           ) : null}
         </View>
 
@@ -338,15 +338,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 18,
     borderRadius: 10,
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   retryButtonText: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 13,
     fontWeight: "700",
   },
   backLink: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -374,7 +376,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   backIcon: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 34,
     lineHeight: 38,
   },
@@ -410,7 +412,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   productContextActive: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontWeight: "700",
   },
   errorBanner: {
@@ -419,7 +421,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 14,
     paddingVertical: 9,
-    backgroundColor: "#FDEDEC",
+    backgroundColor: COLORS.errorBackground,
   },
   errorText: {
     flex: 1,
@@ -427,7 +429,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   retryLink: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -492,7 +494,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 12,
     borderRadius: 22,
-    backgroundColor: COLORS.primaryGreen,
+    backgroundColor: COLORS.primaryBurgundy,
   },
   sendButtonDisabled: {
     opacity: 0.55,

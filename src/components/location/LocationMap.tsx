@@ -43,8 +43,8 @@ export function LocationMap({ coordinate, accuracy }: LocationMapProps) {
         <Circle
           center={coordinate}
           radius={500}
-          strokeColor="rgba(46, 125, 91, 0.75)"
-          fillColor="rgba(46, 125, 91, 0.12)"
+          strokeColor={COLORS.locationAreaStroke}
+          fillColor={COLORS.locationAreaFill}
         />
       </MapView>
       <Text style={styles.caption}>
@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
     minHeight: 60,
     justifyContent: "center",
     padding: 12,
-    backgroundColor: "#F1F5F2",
+    backgroundColor: COLORS.background,
     borderRadius: 10,
   },
   map: { width: "100%", height: 210, borderRadius: 10 },

@@ -95,7 +95,7 @@ export default function ChatListRoute() {
   if (!isHydrated) {
     return (
       <SafeAreaView style={styles.stateScreen}>
-        <ActivityIndicator size="large" color={COLORS.primaryGreen} />
+        <ActivityIndicator size="large" color={COLORS.primaryBurgundy} />
       </SafeAreaView>
     );
   }
@@ -142,14 +142,14 @@ export default function ChatListRoute() {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={() => void refresh()}
-            tintColor={COLORS.primaryGreen}
-            colors={[COLORS.primaryGreen]}
+            tintColor={COLORS.primaryBurgundy}
+            colors={[COLORS.primaryBurgundy]}
           />
         }
         ListEmptyComponent={
           isLoading ? (
             <View style={styles.stateContent}>
-              <ActivityIndicator size="large" color={COLORS.primaryGreen} />
+              <ActivityIndicator size="large" color={COLORS.primaryBurgundy} />
               <Text style={styles.stateText}>Memuat percakapan...</Text>
             </View>
           ) : error ? (
@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: "#FDEDEC",
+    backgroundColor: COLORS.errorBackground,
   },
   errorText: {
     flex: 1,
@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   retryText: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 12,
     fontWeight: "700",
   },
@@ -281,10 +281,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 18,
     borderRadius: 10,
-    backgroundColor: COLORS.lightGreen,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   retryButtonText: {
-    color: COLORS.primaryGreen,
+    color: COLORS.primaryBurgundy,
     fontSize: 13,
     fontWeight: "700",
   },
