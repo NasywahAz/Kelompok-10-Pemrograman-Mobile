@@ -40,6 +40,7 @@ export default function ConversationRoute() {
   }>();
   const conversationId = firstParam(params.id);
   const productId = firstParam(params.productId);
+  const [isFocused, setIsFocused] = useState(false);
   const { isAuthenticated, isHydrated, appState } = useAuth();
   const {
     thread,
@@ -49,9 +50,8 @@ export default function ConversationRoute() {
     error,
     refresh,
     sendMessage,
-  } = useConversationThread(conversationId ?? "", productId);
+  } = useConversationThread(conversationId ?? "", productId, isFocused);
   const [draft, setDraft] = useState("");
-  const [isFocused, setIsFocused] = useState(false);
   const listRef = useRef<FlatList>(null);
   const refreshRef = useRef(refresh);
   const pollingControllerRef = useRef<ManagedPollingController | null>(null);
