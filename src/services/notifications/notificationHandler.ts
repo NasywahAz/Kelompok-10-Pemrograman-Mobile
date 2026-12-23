@@ -3,8 +3,12 @@ import * as Device from 'expo-device';
 import { isRunningInExpoGo } from 'expo';
 import { Platform } from 'react-native';
 import type { DevicePushToken } from 'expo-notifications';
+import {
+  FunctionsFetchError,
+  FunctionsHttpError,
+} from '@supabase/supabase-js';
 import { COLORS } from '../../constants/colors';
-import { API_REGISTER_PUSH_TOKEN_URL } from '../api/endpoints';
+import { supabase } from '../supabase/supabaseClient';
 import {
   getPushTokenRegistrations,
   removePushTokenRegistration,
@@ -35,6 +39,37 @@ function getRegistrationKey(userId: string, token: string): string {
 
 const EXPO_GO_ANDROID_MESSAGE =
   'Remote push notification tidak tersedia di Expo Go Android. Gunakan Development Build.';
+
+async function getFunctionFailureMessage(
+  error: unknown,
+  fallback: string,
+  timeoutMessage: string,
+): Promise<string> {
+  if (error instanceof FunctionsHttpError) {
+    try {
+      const payload: unknown = await error.context.clone().json();
+      if (
+        typeof payload === 'object' &&
+        payload !== null &&
+        'message' in payload &&
+        typeof payload.message === 'string'
+      ) {
+        return payload.message;
+      }
+    } catch {
+      // Use the generic message when the function response has no valid JSON body.
+    }
+  }
+
+  const fetchError = error instanceof FunctionsFetchError
+    ? error.context
+    : error;
+  if (fetchError instanceof Error && fetchError.name === 'AbortError') {
+    return timeoutMessage;
+  }
+
+  return fallback;
+}
 
 export function isExpoGoAndroid(): boolean {
   return Platform.OS === 'android' && isRunningInExpoGo();
@@ -147,34 +182,32 @@ async function sendPushTokenToBackend(
     };
   }
 
+  const platform =
+    Platform.OS === 'android' || Platform.OS === 'ios' ? Platform.OS : null;
+  if (!platform) {
+    return {
+      success: false,
+      message: 'Platform ini tidak mendukung push notifications.',
+      isPlatformSupported: false,
+    };
+  }
+
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    let response: Response;
-    try {
-      response = await fetch(API_REGISTER_PUSH_TOKEN_URL, {
-        method: 'POST',
+    const { data, error } = await supabase.functions.invoke<PushTokenResponse>(
+      'register-push-token',
+      {
+        body: {
+          token: pushToken,
+          platform,
+        },
         headers: {
-          'Content-Type': 'application/json',
           Authorization: `Bearer ${authToken}`,
         },
-        body: JSON.stringify({
-          token: pushToken,
-        }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
-    }
+        timeout: 12000,
+      },
+    );
 
-    let data: PushTokenResponse | null = null;
-    try {
-      data = await response.json();
-    } catch {
-      // Abaikan jika respons bukan JSON valid
-    }
-
-    if (response.ok && data?.status === 'success') {
+    if (!error && data?.status === 'success') {
       return {
         success: true,
         message: data?.message || 'Token perangkat berhasil didaftarkan.',
@@ -182,20 +215,27 @@ async function sendPushTokenToBackend(
       };
     }
 
+    const message = error
+      ? await getFunctionFailureMessage(
+          error,
+          'Gagal mendaftarkan token ke layanan notifikasi.',
+          'Server terlalu lama merespons saat mendaftarkan token.',
+        )
+      : data?.message || 'Gagal mendaftarkan token ke layanan notifikasi.';
     return {
       success: false,
-      message: data?.message || `Gagal mendaftarkan token ke server (status ${response.status}).`,
+      message,
       isPlatformSupported: true,
     };
   } catch (networkError) {
-    console.error('[PushNotification] Gagal mengirim pendaftaran ke backend.');
-    const timedOut =
-      networkError instanceof Error && networkError.name === 'AbortError';
+    console.error('[PushNotification] Gagal mendaftarkan token perangkat.');
     return {
       success: false,
-      message: timedOut
-        ? 'Server terlalu lama merespons saat mendaftarkan token.'
-        : 'Koneksi ke server gagal saat mendaftarkan token.',
+      message: await getFunctionFailureMessage(
+        networkError,
+        'Koneksi ke layanan notifikasi gagal saat mendaftarkan token.',
+        'Server terlalu lama merespons saat mendaftarkan token.',
+      ),
       isPlatformSupported: true,
     };
   }
@@ -206,31 +246,18 @@ async function deletePushTokenFromBackend(
   authToken: string,
 ): Promise<RegisterPushTokenResult> {
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    let response: Response;
-    try {
-      response = await fetch(API_REGISTER_PUSH_TOKEN_URL, {
-        method: 'DELETE',
+    const { data, error } = await supabase.functions.invoke<PushTokenResponse>(
+      'unregister-push-token',
+      {
+        body: { token: pushToken },
         headers: {
-          'Content-Type': 'application/json',
           Authorization: `Bearer ${authToken}`,
         },
-        body: JSON.stringify({ token: pushToken }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
-    }
+        timeout: 5000,
+      },
+    );
 
-    let data: PushTokenResponse | null = null;
-    try {
-      data = await response.json();
-    } catch {
-      // Server errors without a JSON body use a generic message below.
-    }
-
-    if (response.ok && data?.status === 'success') {
+    if (!error && data?.status === 'success') {
       return {
         success: true,
         message: data.message || 'Pendaftaran perangkat berhasil dihapus.',
@@ -238,22 +265,28 @@ async function deletePushTokenFromBackend(
       };
     }
 
+    const message = error
+      ? await getFunctionFailureMessage(
+          error,
+          'Layanan notifikasi tidak dapat menghapus pendaftaran perangkat.',
+          'Server terlalu lama merespons saat menghapus pendaftaran perangkat.',
+        )
+      : data?.message ||
+        'Layanan notifikasi tidak dapat menghapus pendaftaran perangkat.';
     return {
       success: false,
-      message:
-        data?.message ||
-        `Server tidak dapat menghapus pendaftaran perangkat (status ${response.status}).`,
+      message,
       isPlatformSupported: true,
     };
   } catch (networkError) {
     console.error('[PushNotification] Gagal menghapus pendaftaran perangkat.');
-    const timedOut =
-      networkError instanceof Error && networkError.name === 'AbortError';
     return {
       success: false,
-      message: timedOut
-        ? 'Server terlalu lama merespons saat menghapus pendaftaran perangkat.'
-        : 'Koneksi ke server gagal saat menghapus pendaftaran perangkat.',
+      message: await getFunctionFailureMessage(
+        networkError,
+        'Koneksi ke layanan notifikasi gagal saat menghapus pendaftaran perangkat.',
+        'Server terlalu lama merespons saat menghapus pendaftaran perangkat.',
+      ),
       isPlatformSupported: true,
     };
   }

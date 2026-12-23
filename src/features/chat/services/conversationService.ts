@@ -1,5 +1,4 @@
 import { supabase } from "../../../services/supabase/supabaseClient";
-import { API_NOTIFY_NEW_MESSAGE_URL } from "../../../services/api/endpoints";
 import type {
   ChatMessage,
   ChatProfile,
@@ -184,29 +183,24 @@ async function requestNewMessageNotification(
       return;
     }
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    try {
-      const response = await fetch(API_NOTIFY_NEW_MESSAGE_URL, {
-        method: "POST",
+    const { error: notificationError } = await supabase.functions.invoke(
+      "send-message-push",
+      {
+        body: { conversationId, messageId },
         headers: {
-          "Content-Type": "application/json",
           Authorization: `Bearer ${accessToken}`,
         },
-        body: JSON.stringify({ conversationId, messageId }),
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        console.warn(
-          "[Chat] Message was saved, but notification request was rejected.",
-        );
-      }
-    } finally {
-      clearTimeout(timeout);
+        timeout: 5000,
+      },
+    );
+    if (notificationError) {
+      console.warn(
+        "[Chat] Message was saved, but push notification could not be requested.",
+      );
     }
   } catch {
     console.warn(
-      "[Chat] Message was saved, but notification request could not complete.",
+      "[Chat] Message was saved, but push notification could not complete.",
     );
   }
 }
